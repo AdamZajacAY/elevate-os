@@ -14,7 +14,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <ThemeScript theme={user.theme} />
       <div className="mx-auto flex max-w-[1500px]">
         <Sidebar
-          user={{ fullName: user.fullName, role: user.role, email: user.email }}
+          user={{ fullName: user.fullName, role: user.role, email: user.email, theme: user.theme }}
           unreadCount={unreadCount}
         />
         <main className="min-w-0 flex-1 px-6 py-7 lg:px-10">{children}</main>

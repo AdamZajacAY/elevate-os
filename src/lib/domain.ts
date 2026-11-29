@@ -271,6 +271,40 @@ export const LOSS_FACTOR_LABEL: Record<LossFactor, string> = {
   BRAK_KONTAKTU: "Klient przestał odpowiadać",
 };
 
+// ── Kanaly pozyskania leadow ─────────────────────────────────────────────────
+
+/**
+ * Skad przyszedl lead. Firma doradcza zyje z polecen i z obecnych klientow,
+ * wiec te dwa kanaly sa osobno — "polecenie" i "kolejny projekt u klienta"
+ * maja zupelnie inna konwersje i inny koszt niz zimny kontakt.
+ */
+export const LEAD_SOURCES = [
+  "POLECENIE",
+  "KLIENT_POWRACAJACY",
+  "LINKEDIN",
+  "STRONA_WWW",
+  "PODCAST",
+  "PUBLIKACJE",
+  "WYDARZENIE",
+  "PARTNER",
+  "OUTBOUND",
+  "INNE",
+] as const;
+export type LeadSource = (typeof LEAD_SOURCES)[number];
+
+export const LEAD_SOURCE_LABEL: Record<LeadSource, string> = {
+  POLECENIE: "Polecenie / rekomendacja",
+  KLIENT_POWRACAJACY: "Obecny klient — kolejny projekt",
+  LINKEDIN: "LinkedIn",
+  STRONA_WWW: "Strona www / formularz",
+  PODCAST: "Podcast",
+  PUBLIKACJE: "Publikacje / newsletter / media",
+  WYDARZENIE: "Wydarzenie / webinar / konferencja",
+  PARTNER: "Partner biznesowy",
+  OUTBOUND: "Outbound — mailing, telefon",
+  INNE: "Inne",
+};
+
 // ── Ryzyka ───────────────────────────────────────────────────────────────────
 export const RISK_STATUSES = ["OPEN", "MITIGATED", "CLOSED"] as const;
 export type RiskStatus = (typeof RISK_STATUSES)[number];
@@ -290,6 +324,104 @@ export const IMPROVEMENT_STATUS_LABEL: Record<ImprovementStatus, string> = {
   W_ANALIZIE: "W analizie",
   WDROZONY: "Wdrożony",
   ODRZUCONY: "Odrzucony",
+};
+
+// ── Cele i KPI ───────────────────────────────────────────────────────────────
+
+/** Sekcje pulpitu KPI — w tej kolejnosci. */
+export const KPI_CATEGORIES = ["SPRZEDAZ", "KLIENCI", "FINANSE", "ZESPOL"] as const;
+export type KpiCategory = (typeof KPI_CATEGORIES)[number];
+
+export const KPI_CATEGORY_LABEL: Record<KpiCategory, string> = {
+  SPRZEDAZ: "Sprzedaż",
+  KLIENCI: "Klienci",
+  FINANSE: "Finanse",
+  ZESPOL: "Zespół i operacje",
+};
+
+/**
+ * Okres wskaznika. Kalendarzowe (miesiac, kwartal, rok) sa biezace i jeszcze
+ * trwaja — dla nich liczymy tempo. Kroczace (30/90/365 dni) sa zawsze pelne.
+ */
+export const KPI_PERIODS = ["MONTH", "QUARTER", "YEAR", "LAST_30", "LAST_90", "LAST_365", "ALL"] as const;
+export type KpiPeriod = (typeof KPI_PERIODS)[number];
+
+export const KPI_PERIOD_LABEL: Record<KpiPeriod, string> = {
+  MONTH: "Bieżący miesiąc",
+  QUARTER: "Bieżący kwartał",
+  YEAR: "Bieżący rok",
+  LAST_30: "Ostatnie 30 dni",
+  LAST_90: "Ostatnie 90 dni",
+  LAST_365: "Ostatnie 12 miesięcy",
+  ALL: "Od początku",
+};
+
+export const KPI_DIRECTIONS = ["UP", "DOWN"] as const;
+export type KpiDirection = (typeof KPI_DIRECTIONS)[number];
+
+export const KPI_DIRECTION_LABEL: Record<KpiDirection, string> = {
+  UP: "Im więcej, tym lepiej",
+  DOWN: "Im mniej, tym lepiej",
+};
+
+export const KPI_UNITS = [
+  "COUNT",
+  "PERCENT",
+  "MONEY",
+  "DAYS",
+  "MONTHS",
+  "HOURS",
+  "MONEY_PER_DAY",
+  "SCORE",
+] as const;
+export type KpiUnit = (typeof KPI_UNITS)[number];
+
+export const KPI_UNIT_LABEL: Record<KpiUnit, string> = {
+  COUNT: "Liczba",
+  PERCENT: "Procent",
+  MONEY: "Kwota (PLN)",
+  DAYS: "Dni",
+  MONTHS: "Miesiące",
+  HOURS: "Godziny",
+  MONEY_PER_DAY: "PLN dziennie",
+  SCORE: "Punkty (np. NPS)",
+};
+
+/** Jednostki do wyboru przy wskazniku recznym i rezultacie recznym. */
+export const MANUAL_KPI_UNITS = ["COUNT", "PERCENT", "MONEY", "DAYS", "HOURS", "SCORE"] as const;
+
+export const KPI_AGGREGATIONS = ["SUM", "AVG", "LAST"] as const;
+export type KpiAggregation = (typeof KPI_AGGREGATIONS)[number];
+
+export const KPI_AGGREGATION_LABEL: Record<KpiAggregation, string> = {
+  SUM: "Suma wpisów z okresu",
+  AVG: "Średnia wpisów z okresu",
+  LAST: "Ostatni wpis w okresie",
+};
+
+export const OBJECTIVE_STATUSES = ["ACTIVE", "CLOSED"] as const;
+export type ObjectiveStatus = (typeof OBJECTIVE_STATUSES)[number];
+
+export const OBJECTIVE_STATUS_LABEL: Record<ObjectiveStatus, string> = {
+  ACTIVE: "W toku",
+  CLOSED: "Zamknięty",
+};
+
+export const KEY_RESULT_KINDS = ["MANUAL", "METRIC"] as const;
+export type KeyResultKind = (typeof KEY_RESULT_KINDS)[number];
+
+export const KEY_RESULT_KIND_LABEL: Record<KeyResultKind, string> = {
+  MANUAL: "Ręczny — aktualizowany check-inem",
+  METRIC: "Z danych systemu — liczony sam",
+};
+
+export const CHECKIN_CONFIDENCE = ["ON_TRACK", "AT_RISK", "OFF_TRACK"] as const;
+export type CheckInConfidence = (typeof CHECKIN_CONFIDENCE)[number];
+
+export const CHECKIN_CONFIDENCE_LABEL: Record<CheckInConfidence, string> = {
+  ON_TRACK: "Na dobrej drodze",
+  AT_RISK: "Zagrożony",
+  OFF_TRACK: "Poza torem",
 };
 
 // ── Pomocnicze ───────────────────────────────────────────────────────────────

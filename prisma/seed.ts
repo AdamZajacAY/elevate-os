@@ -2,6 +2,7 @@ import "dotenv/config";
 // Wspólny klient — konfiguracja SSL dla zdalnych baz w jednym miejscu.
 import { prisma } from "../src/lib/prisma";
 import bcrypt from "bcryptjs";
+import { METRICS, STARTER_KPIS, type MetricKey } from "../src/lib/kpi";
 
 const day = 86_400_000;
 const today = new Date();
@@ -577,19 +578,79 @@ async function main() {
 
   console.log("→ Pipeline sprzedażowy");
   const opportunitySpecs = [
-    { clientId: clients[3].id, title: "Audyt kanału B2B Formatec", stage: "KONSULTACJE", serviceType: "AUDYT_ECOMMERCE", value: 68000, probability: 40, ownerId: partnerId, expectedCloseDate: at(28) },
-    { clientId: clients[1].id, title: "Ekspansja VitaPharm na rynek DACH", stage: "OFERTA_W_PRZYGOTOWANIU", serviceType: "EKSPANSJA_CROSS_BORDER", value: 180000, probability: 55, ownerId: partnerId, expectedCloseDate: at(60) },
-    { clientId: clients[2].id, title: "Stała opieka Trailmark po wdrożeniu", stage: "WERYFIKACJA_OFERTY", serviceType: "INTERIM_MANAGEMENT", value: 72000, probability: 70, ownerId: partnerId, expectedCloseDate: at(20) },
-    { clientId: clients[0].id, title: "Optymalizacja PIM NordicHome", stage: "OFERTA_WYSLANA", serviceType: "WDROZENIE_NARZEDZIA", value: 44000, probability: 50, ownerId: partnerId, expectedCloseDate: at(15) },
+    { clientId: clients[3].id, title: "Audyt kanału B2B Formatec", source: "LINKEDIN", leadDate: at(-14), stage: "KONSULTACJE", serviceType: "AUDYT_ECOMMERCE", value: 68000, probability: 40, ownerId: partnerId, expectedCloseDate: at(28) },
+    { clientId: clients[1].id, title: "Ekspansja VitaPharm na rynek DACH", source: "POLECENIE", leadDate: at(-35), stage: "OFERTA_W_PRZYGOTOWANIU", serviceType: "EKSPANSJA_CROSS_BORDER", value: 180000, probability: 55, ownerId: partnerId, expectedCloseDate: at(60) },
+    { clientId: clients[2].id, title: "Stała opieka Trailmark po wdrożeniu", source: "KLIENT_POWRACAJACY", leadDate: at(-40), stage: "WERYFIKACJA_OFERTY", serviceType: "INTERIM_MANAGEMENT", value: 72000, probability: 70, ownerId: partnerId, expectedCloseDate: at(20) },
+    { clientId: clients[0].id, title: "Optymalizacja PIM NordicHome", source: "KLIENT_POWRACAJACY", leadDate: at(-25), stage: "OFERTA_WYSLANA", serviceType: "WDROZENIE_NARZEDZIA", value: 44000, probability: 50, ownerId: partnerId, expectedCloseDate: at(15) },
     // Zamkniete — pokazuja, jak wygladaja zebrane czynniki decyzji.
-    { clientId: clients[1].id, title: "Szkolenie zespołu VitaPharm", stage: "ZAKUP", status: "WON", serviceType: "SZKOLENIE_ZESPOLU", value: 28000, probability: 100, ownerId: partnerId, expectedCloseDate: at(-12), closedAt: at(-12), winFactors: ["REKOMENDACJA", "DOSWIADCZENIE_BRANZOWE", "TERMIN_REALIZACJI"], decisionNote: "Zdecydowało polecenie od zarządu NordicHome i gotowość na termin przed sezonem." },
-    { clientId: clients[3].id, title: "Interim management Formatec", stage: "ODMOWA", status: "LOST", serviceType: "INTERIM_MANAGEMENT", value: 210000, probability: 0, ownerId: partnerId, expectedCloseDate: at(-20), closedAt: at(-20), lossFactors: ["CENA_ZA_WYSOKA", "REALIZACJA_WEWNETRZNA"], decisionNote: "Klient zdecydował się obsadzić rolę wewnętrznie. Warto wrócić za dwa kwartały." },
+    { clientId: clients[1].id, title: "Szkolenie zespołu VitaPharm", source: "POLECENIE", leadDate: at(-48), stage: "ZAKUP", status: "WON", serviceType: "SZKOLENIE_ZESPOLU", value: 28000, probability: 100, ownerId: partnerId, expectedCloseDate: at(-12), closedAt: at(-12), winFactors: ["REKOMENDACJA", "DOSWIADCZENIE_BRANZOWE", "TERMIN_REALIZACJI"], decisionNote: "Zdecydowało polecenie od zarządu NordicHome i gotowość na termin przed sezonem." },
+    { clientId: clients[3].id, title: "Interim management Formatec", source: "OUTBOUND", leadDate: at(-75), stage: "ODMOWA", status: "LOST", serviceType: "INTERIM_MANAGEMENT", value: 210000, probability: 0, ownerId: partnerId, expectedCloseDate: at(-20), closedAt: at(-20), lossFactors: ["CENA_ZA_WYSOKA", "REALIZACJA_WEWNETRZNA"], decisionNote: "Klient zdecydował się obsadzić rolę wewnętrznie. Warto wrócić za dwa kwartały." },
   ];
+
+  // Historia z ostatnich dziesieciu miesiecy — bez niej pulpit KPI i analiza
+  // kanalow pokazywalyby pojedyncze punkty zamiast trendu.
+  // [klient, tytul, kanal, usluga, wartosc, lead (dni), rozstrzygniecie (dni) | null, wynik, czynniki, opiekun]
+  type HistorySpec = [number, string, string, string, number, number, number | null, "WON" | "LOST" | "OPEN", string[], "partner" | "admin"];
+  const historySpecs: HistorySpec[] = [
+    [0, "Audyt UX sklepu NordicHome", "KLIENT_POWRACAJACY", "AUDYT_ECOMMERCE", 36000, -300, -262, "WON", ["RELACJA_Z_KONSULTANTEM", "DOPASOWANIE_ZAKRESU"], "partner"],
+    [1, "Strategia marketplace VitaPharm", "POLECENIE", "STRATEGIA_SPRZEDAZY", 95000, -280, -240, "WON", ["REKOMENDACJA", "DOSWIADCZENIE_BRANZOWE"], "partner"],
+    [2, "Wdrożenie CRM Trailmark", "LINKEDIN", "WDROZENIE_NARZEDZIA", 54000, -250, -205, "LOST", ["WYBRANO_KONKURENCJE", "CENA_ZA_WYSOKA"], "admin"],
+    [3, "Szkolenie sprzedażowe Formatec", "WYDARZENIE", "SZKOLENIE_ZESPOLU", 18000, -230, -196, "WON", ["CENA", "TERMIN_REALIZACJI"], "admin"],
+    [2, "Audyt kampanii Trailmark", "PODCAST", "AUDYT_ECOMMERCE", 24000, -200, -171, "WON", ["REFERENCJE", "SZYBKOSC_REAKCJI"], "partner"],
+    [0, "Ekspansja cross-border NordicHome CZ", "KLIENT_POWRACAJACY", "EKSPANSJA_CROSS_BORDER", 140000, -185, -130, "LOST", ["ODLOZONE_W_CZASIE"], "partner"],
+    [1, "Interim Head of E-commerce VitaPharm", "POLECENIE", "INTERIM_MANAGEMENT", 120000, -160, -118, "WON", ["REKOMENDACJA", "RELACJA_Z_KONSULTANTEM"], "partner"],
+    [3, "Strategia B2B Formatec", "OUTBOUND", "STRATEGIA_SPRZEDAZY", 60000, -150, -101, "LOST", ["BRAK_DECYZYJNOSCI"], "admin"],
+    [2, "Audyt SEO Trailmark", "STRONA_WWW", "AUDYT_ECOMMERCE", 15000, -120, -84, "LOST", ["BRAK_BUDZETU"], "admin"],
+    [1, "Wdrożenie PIM VitaPharm", "LINKEDIN", "WDROZENIE_NARZEDZIA", 48000, -95, -52, "WON", ["KOMPLEKSOWOSC", "DOPASOWANIE_ZAKRESU"], "partner"],
+    [0, "Warsztat strategiczny NordicHome", "KLIENT_POWRACAJACY", "SZKOLENIE_ZESPOLU", 22000, -60, -33, "WON", ["RELACJA_Z_KONSULTANTEM"], "partner"],
+    [3, "Audyt konwersji Formatec", "PODCAST", "AUDYT_ECOMMERCE", 26000, -40, -9, "LOST", ["ZAKRES_NIEADEKWATNY"], "admin"],
+    [2, "Konsultacja ekspansji DE Trailmark", "PODCAST", "EKSPANSJA_CROSS_BORDER", 90000, -6, null, "OPEN", [], "partner"],
+    [1, "Audyt marketplace VitaPharm", "POLECENIE", "AUDYT_ECOMMERCE", 38000, -18, null, "OPEN", [], "partner"],
+    [3, "Szkolenie AI dla zespołu Formatec", "LINKEDIN", "SZKOLENIE_ZESPOLU", 20000, -3, null, "OPEN", [], "admin"],
+    [0, "Retainer analityczny NordicHome", "KLIENT_POWRACAJACY", "INTERIM_MANAGEMENT", 60000, -70, null, "OPEN", [], "partner"],
+  ];
+  const openStages = ["KONSULTACJE", "OFERTA_WYSLANA", "KONSULTACJE", "WERYFIKACJA_OFERTY"];
+  const openProbability = [25, 50, 30, 60];
+  const openClose = [45, 10, 30, -5]; // ostatnia po terminie — pokazuje higiene pipeline'u
+  let openIndex = 0;
+  for (const [ci, title, source, serviceType, value, lead, closed, outcome, factors, owner] of historySpecs) {
+    const isOpen = outcome === "OPEN";
+    const idx = isOpen ? openIndex++ : -1;
+    opportunitySpecs.push({
+      clientId: clients[ci].id,
+      title,
+      source,
+      leadDate: at(lead),
+      serviceType,
+      value,
+      ownerId: owner === "partner" ? partnerId : adminId,
+      stage: isOpen ? openStages[idx] : outcome === "WON" ? "ZAKUP" : "ODMOWA",
+      status: outcome,
+      probability: isOpen ? openProbability[idx] : outcome === "WON" ? 100 : 0,
+      expectedCloseDate: isOpen ? at(openClose[idx]) : at(closed!),
+      ...(closed !== null ? { closedAt: at(closed) } : {}),
+      ...(outcome === "WON" ? { winFactors: factors } : outcome === "LOST" ? { lossFactors: factors } : {}),
+    } as (typeof opportunitySpecs)[number]);
+  }
+
   for (const opportunity of opportunitySpecs) {
     const exists = await prisma.opportunity.findFirst({
       where: { clientId: opportunity.clientId, title: opportunity.title },
     });
     if (!exists) await prisma.opportunity.create({ data: opportunity });
+    // Baza sprzed pol kanalu: uzupelniamy kanal i date leada bez ruszania reszty.
+    // Daty tamtej szansy liczone byly od dnia tamtego seeda, wiec date leada
+    // przesuwamy o ten sam odstep — inaczej wypadalaby po rozstrzygnieciu.
+    else if (!exists.source) {
+      const shift = exists.createdAt.getTime() - today.getTime();
+      await prisma.opportunity.update({
+        where: { id: exists.id },
+        data: {
+          source: opportunity.source,
+          leadDate: opportunity.leadDate ? new Date(opportunity.leadDate.getTime() + shift) : null,
+        },
+      });
+    }
   }
 
   console.log("→ Notatki ze spotkań");
@@ -709,6 +770,145 @@ async function main() {
         : "GREEN";
     await prisma.project.update({ where: { id: project.id }, data: { ragStatus: rag } });
     console.log(`   ${project.code} → ${rag}`);
+  }
+
+  console.log("→ Cele i KPI");
+  if ((await prisma.kpiDefinition.count()) === 0) {
+    // Cele demonstracyjne — na produkcji zestaw startowy powstaje bez celow.
+    const demoTargets: Partial<Record<MetricKey, number>> = {
+      LEADS_NEW: 5,
+      WIN_RATE: 50,
+      LEAD_CONVERSION: 35,
+      WON_VALUE: 150000,
+      AVG_DEAL_SIZE: 50000,
+      SALES_CYCLE_DAYS: 35,
+      PIPELINE_WEIGHTED: 200000,
+      NEW_CLIENTS: 1,
+      CLIENT_LIFETIME_MONTHS: 12,
+      CLIENT_LTV: 150000,
+      REPEAT_CLIENT_RATE: 50,
+      MARGIN_PCT_ACTIVE: 35,
+      MRR: 30000,
+      UTILIZATION: 75,
+    };
+    let position = 0;
+    for (const s of STARTER_KPIS) {
+      const m = METRICS[s.metric];
+      await prisma.kpiDefinition.create({
+        data: {
+          name: m.label,
+          metric: s.metric,
+          category: m.category,
+          period: s.period,
+          direction: m.direction,
+          target: demoTargets[s.metric] ?? null,
+          position: position++,
+        },
+      });
+    }
+    await prisma.kpiDefinition.create({
+      data: {
+        name: "Leady z poleceń",
+        metric: "LEADS_NEW",
+        category: "SPRZEDAZ",
+        period: "QUARTER",
+        direction: "UP",
+        target: 3,
+        filterSource: "POLECENIE",
+        position: position++,
+      },
+    });
+    await prisma.kpiDefinition.create({
+      data: {
+        name: "NPS klientów",
+        description: "Net Promoter Score z ankiety po zakończeniu projektu, skala −100…100.",
+        metric: "MANUAL",
+        category: "KLIENCI",
+        period: "QUARTER",
+        direction: "UP",
+        target: 60,
+        unit: "SCORE",
+        aggregation: "AVG",
+        position: position++,
+        entries: {
+          create: [
+            { date: at(-250), value: 45, note: "Ankieta po audycie NordicHome", authorId: partnerId },
+            { date: at(-160), value: 52, note: "Średnia z dwóch ankiet", authorId: partnerId },
+            { date: at(-70), value: 58, authorId: partnerId },
+            { date: at(-20), value: 63, note: "Szkolenie VitaPharm", authorId: partnerId },
+          ],
+        },
+      },
+    });
+  }
+
+  if ((await prisma.objective.count()) === 0) {
+    const q = Math.floor(today.getMonth() / 3);
+    const qStart = new Date(today.getFullYear(), q * 3, 1);
+    const qEnd = new Date(today.getFullYear(), q * 3 + 3, 0);
+
+    await prisma.objective.create({
+      data: {
+        title: "Polecenia i obecni klienci jako główne źródło sprzedaży",
+        description: "Najlepiej domykające się kanały — chcemy, żeby niosły większość pipeline'u.",
+        periodStart: qStart,
+        periodEnd: qEnd,
+        ownerId: partnerId,
+        position: 0,
+        keyResults: {
+          create: [
+            { title: "6 leadów z poleceń w kwartale", kind: "METRIC", metric: "LEADS_NEW", filterSource: "POLECENIE", unit: "COUNT", startValue: 0, targetValue: 6, position: 0 },
+            { title: "Skuteczność ofert z 40% do 55%", kind: "METRIC", metric: "WIN_RATE", unit: "PERCENT", startValue: 40, targetValue: 55, position: 1 },
+            {
+              title: "NPS po projekcie co najmniej 60",
+              kind: "MANUAL",
+              unit: "SCORE",
+              startValue: 45,
+              targetValue: 60,
+              currentValue: 58,
+              position: 2,
+              checkIns: {
+                create: [
+                  { value: 52, confidence: "AT_RISK", note: "Jedna niska ocena po opóźnionym wdrożeniu.", authorId: partnerId, createdAt: at(-45) },
+                  { value: 58, confidence: "ON_TRACK", note: "Dwie nowe ankiety powyżej 60.", authorId: partnerId, createdAt: at(-10) },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
+
+    await prisma.objective.create({
+      data: {
+        title: "Krótsza droga od rozmowy do decyzji",
+        description: "Długi cykl wiąże pipeline i rozmywa prognozę.",
+        periodStart: qStart,
+        periodEnd: qEnd,
+        ownerId: adminId,
+        position: 1,
+        keyResults: {
+          create: [
+            { title: "Cykl leada z 45 do 30 dni", kind: "METRIC", metric: "SALES_CYCLE_DAYS", unit: "DAYS", startValue: 45, targetValue: 30, position: 0 },
+            {
+              title: "Szablony ofert dla 4 typów usług",
+              kind: "MANUAL",
+              unit: "COUNT",
+              startValue: 0,
+              targetValue: 4,
+              currentValue: 2,
+              position: 1,
+              checkIns: {
+                create: [
+                  { value: 1, confidence: "ON_TRACK", note: "Audyt e-commerce gotowy.", authorId: adminId, createdAt: at(-30) },
+                  { value: 2, confidence: "AT_RISK", note: "Strategia gotowa; interim i wdrożenia czekają na case studies.", authorId: adminId, createdAt: at(-7) },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    });
   }
 
   console.log("\nGotowe. Konta:");

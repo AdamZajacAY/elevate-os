@@ -170,6 +170,37 @@ Przeliczany po każdej zmianie zadania, terminu projektu i ryzyka.
 - **Raport executive** na żądanie z żywego stanu danych, eksport CSV (średnik + BOM, żeby
   Excel w polskiej lokalizacji otworzył go poprawnie) i wydruk do PDF.
 
+### Cele i KPI — poza specyfikacją v1.0 (listopad 2026)
+Moduł `/kpi` dla Administratora i Partnera (te same role co Finanse — wskaźniki niosą kwoty).
+Cztery zakładki: **Pulpit KPI**, **Cele OKR**, **Analiza sprzedaży**, **Ustawienia**.
+
+- **Wskaźnik przechowuje konfigurację, nie wartość.** Wartość liczy się przy każdym wyświetleniu
+  z żywych danych ([`src/server/services/kpi.ts`](src/server/services/kpi.ts)) — zapamiętana
+  rozjechałaby się z CRM przy pierwszej edycji szansy. Katalog 25 wskaźników (sprzedaż, klienci,
+  finanse, zespół) z opisem sposobu liczenia jest w [`src/lib/kpi.ts`](src/lib/kpi.ts); obok
+  wskaźniki ręczne (NPS, koszt marketingu) zasilane wpisami z datą.
+- **Tempo zamiast surowej wartości** dla wskaźników narastających w trwającym miesiącu/kwartale —
+  w połowie miesiąca każdy cel sprzedażowy świeciłby inaczej na czerwono. Porównanie
+  z poprzednim okresem „do tego samego dnia”, nie z pełnym poprzednim okresem.
+- **Kanał i data pozyskania leada** na szansie (`source`, `leadDate`; bez daty liczy się
+  `createdAt`). Edycja szansy w pipeline pozwala uzupełnić je na starych szansach — analiza
+  kanałów ostrzega, ile leadów z okresu jest bez kanału.
+- **OKR**: cel na okres, kluczowe rezultaty ręczne (check-in z oceną pewności) albo „z danych”
+  (ten sam katalog, liczony w okresie celu). Postęp ważony, oceniany wobec upływu czasu.
+  **Zamknięcie celu zamraża** wyniki „z danych” — zamknięty kwartał nie zmienia oceny, gdy
+  przyjdą dane z datą wsteczną.
+- Ustawienia: kolejność, widoczność, cele, progi ostrzeżeń, filtry (kanał, usługa, opiekun),
+  zestaw startowy (bez celów — cel to decyzja zarządu) i sugerowane wskaźniki z uzasadnieniem.
+
+Migracja `4_cele_kpi` tylko dokłada kolumny i tabele. Na świeżym wdrożeniu pulpit jest pusty —
+przycisk „Dodaj zestaw startowy”.
+
+### Motyw jasny i ciemny
+Przełącznik Jasny / Ciemny / Auto w bocznym menu i w nagłówku Celów i KPI (na telefonie nie ma
+bocznego menu). Wybór zapisuje się w preferencjach konta. `color-scheme` na `:root` przełącza też
+natywne kontrolki (listy, kalendarz pola daty) — dlatego zniknął dawny `filter: invert(1)` ikony
+kalendarza, który razem z `color-scheme: dark` odwracał ją na czarną.
+
 ### Biblioteka ekspertów (spec 03) — Faza 3
 Kartoteka podwykonawców niezależna od projektów, z przypisaniami (zakres, wartość umowy, okres).
 Koszt podwykonawcy wchodzi wprost do rentowności projektu. Ekspert z historią przypisań jest

@@ -70,7 +70,11 @@ export default async function CrmPage({
         decisionNote: o.decisionNote,
         clientId: o.client.id,
         clientName: o.client.name,
+        ownerId: o.ownerId,
         ownerName: o.owner?.fullName ?? null,
+        source: o.source,
+        leadDate: (o.leadDate ?? o.createdAt).toISOString(),
+        notes: o.notes,
       }))}
     />
   );

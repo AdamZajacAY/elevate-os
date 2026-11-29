@@ -41,6 +41,7 @@ async function dumpAllTables() {
     checklistTemplates, checklistTemplateItems, projectChecklist, experts, projectExperts,
     risks, milestones, statusReports, meetingNotes, meetingNoteItems, comments,
     notifications, configLabels, improvements, counters, gdprRequests,
+    kpiDefinitions, kpiEntries, objectives, keyResults, keyResultCheckIns,
   ] = await Promise.all([
     prisma.user.findMany(), prisma.client.findMany(), prisma.clientContact.findMany(),
     prisma.opportunity.findMany(), prisma.project.findMany(), prisma.projectStage.findMany(),
@@ -51,6 +52,8 @@ async function dumpAllTables() {
     prisma.meetingNoteItem.findMany(), prisma.comment.findMany(), prisma.notification.findMany(),
     prisma.configLabel.findMany(), prisma.improvement.findMany(), prisma.counter.findMany(),
     prisma.gdprRequest.findMany(),
+    prisma.kpiDefinition.findMany(), prisma.kpiEntry.findMany(), prisma.objective.findMany(),
+    prisma.keyResult.findMany(), prisma.keyResultCheckIn.findMany(),
   ]);
 
   return {
@@ -61,6 +64,7 @@ async function dumpAllTables() {
       checklistTemplates, checklistTemplateItems, projectChecklist, experts, projectExperts,
       risks, milestones, statusReports, meetingNotes, meetingNoteItems, comments,
       notifications, configLabels, improvements, counters, gdprRequests,
+      kpiDefinitions, kpiEntries, objectives, keyResults, keyResultCheckIns,
     },
   };
 }

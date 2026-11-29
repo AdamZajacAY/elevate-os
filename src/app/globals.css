@@ -5,6 +5,10 @@
    zeby przelacznik wygrywal w obu kierunkach. */
 
 :root {
+  /* color-scheme mowi przegladarce, w jakim motywie rysowac natywne kontrolki:
+     listy rozwijane, kalendarz pola daty, paski przewijania. Bez tego w ciemnym
+     motywie otwarta lista wyboru byla bialym prostokatem. */
+  color-scheme: light;
   --bg: #f0f3f6;
   --surface: #ffffff;
   --surface-2: #e8edf2;
@@ -27,6 +31,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
+    color-scheme: dark;
     --bg: #09151a;
     --surface: #101f2a;
     --surface-2: #0c1922;
@@ -48,6 +53,7 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #09151a;
   --surface: #101f2a;
   --surface-2: #0c1922;
@@ -150,15 +156,9 @@ input[type="date"]::-webkit-calendar-picker-indicator:hover {
   background: var(--surface-2);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) input[type="date"]::-webkit-calendar-picker-indicator {
-    filter: invert(1);
-  }
-}
-
-:root[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator {
-  filter: invert(1);
-}
+/* Ikona kalendarza w ciemnym motywie: jasna dzieki `color-scheme: dark` na :root.
+   Wczesniejszy `filter: invert(1)` trzeba bylo usunac — razem z color-scheme
+   odwracal juz jasna ikone z powrotem na czarna, niewidoczna na ciemnym tle. */
 
 /* Pusta data pokazuje "dd.mm.rrrr" pełnym kontrastem, przez co wygląda
    na wypełnioną — przygaszamy ją do poziomu podpowiedzi. */

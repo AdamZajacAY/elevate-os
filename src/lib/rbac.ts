@@ -11,6 +11,7 @@ export const MODULES = [
   "tasks",
   "gantt",
   "crm",
+  "kpi",
   "finances",
   "experts",
   "improvements",
@@ -24,6 +25,9 @@ const READ_ACCESS: Record<ModuleKey, Role[]> = {
   tasks: ["ADMIN", "PARTNER", "CONSULTANT"],
   gantt: ["ADMIN", "PARTNER", "CONSULTANT"],
   crm: ["ADMIN", "PARTNER"],
+  // Cele i KPI pokazuja wartosci sprzedazy, marze i LTV — te same role co Finanse.
+  // Otwarcie modulu dla konsultanta wymagaloby redakcji wskaznikow pienieznych.
+  kpi: ["ADMIN", "PARTNER"],
   finances: ["ADMIN", "PARTNER"],
   experts: ["ADMIN", "PARTNER", "CONSULTANT"],
   improvements: ["ADMIN", "PARTNER", "CONSULTANT"],

@@ -14,6 +14,7 @@ import {
   isTerminalStage,
   WIN_FACTOR_LABEL,
   LOSS_FACTOR_LABEL,
+  LEAD_SOURCE_LABEL,
   type OpportunityStage,
   labelOf,
 } from "@/lib/domain";
@@ -37,7 +38,12 @@ export type OpportunityRow = {
   decisionNote: string | null;
   clientId: string;
   clientName: string;
+  ownerId: string | null;
   ownerName: string | null;
+  /** Kanal pozyskania — zasila analize sprzedazy w module Cele i KPI */
+  source: string | null;
+  leadDate: string | null;
+  notes: string | null;
 };
 
 export function CrmPipeline({
@@ -64,6 +70,7 @@ export function CrmPipeline({
   const [newOpen, setNewOpen] = useState(false);
   const [converting, setConverting] = useState<OpportunityRow | null>(null);
   const [closing, setClosing] = useState<OpportunityRow | null>(null);
+  const [editing, setEditing] = useState<OpportunityRow | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   /** Przesuniecie szansy na kolejny etap — optymistycznie, z cofnieciem przy odmowie. */
@@ -161,21 +168,48 @@ export function CrmPipeline({
                       >
                         {o.clientName}
                       </Link>
-                      {canDelete && (
+                      <span className="flex shrink-0 gap-2">
                         <button
-                          onClick={() => removeOpportunity(o.id)}
-                          title="Usuń szansę"
-                          className="text-[10px] text-muted hover:text-crit"
+                          onClick={() => setEditing(o)}
+                          title="Edytuj szansę"
+                          className="text-[10px] text-muted hover:text-accent"
                         >
-                          usuń
+                          edytuj
                         </button>
-                      )}
+                        {canDelete && (
+                          <button
+                            onClick={() => removeOpportunity(o.id)}
+                            title="Usuń szansę"
+                            className="text-[10px] text-muted hover:text-crit"
+                          >
+                            usuń
+                          </button>
+                        )}
+                      </span>
                     </div>
                     <p className="mt-1 text-[13px] font-medium leading-snug text-ink">{o.title}</p>
 
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       {o.serviceType && (
                         <Pill tone="neutral">{labelOf(SERVICE_TYPE_LABEL, o.serviceType)}</Pill>
+                      )}
+                      {o.source ? (
+                        // Nie Pill: kolumny pipeline'u sa waskie, a "Wydarzenie / webinar /
+                        // konferencja" wychodzilo poza karte — tu etykieta sie skraca.
+                        <span
+                          title={`Kanał: ${labelOf(LEAD_SOURCE_LABEL, o.source)}`}
+                          className="inline-block max-w-full truncate rounded-full bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-bold text-accent"
+                        >
+                          {labelOf(LEAD_SOURCE_LABEL, o.source)}
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => setEditing(o)}
+                          title="Bez kanału pozyskania analiza kanałów w module Cele i KPI jest niepełna"
+                          className="rounded-full border border-dashed border-border px-2 py-0.5 text-[10px] text-muted hover:border-accent hover:text-accent"
+                        >
+                          + kanał
+                        </button>
                       )}
                       <Pill tone={o.probability >= 60 ? "good" : "warn"}>{o.probability}%</Pill>
                     </div>
@@ -276,6 +310,20 @@ export function CrmPipeline({
           onClose={() => setNewOpen(false)}
           onCreated={() => {
             setNewOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {editing && (
+        <NewOpportunityDialog
+          clients={clients}
+          owners={owners}
+          showMoney={showMoney}
+          initial={editing}
+          onClose={() => setEditing(null)}
+          onCreated={() => {
+            setEditing(null);
             router.refresh();
           }}
         />

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
 import { ROLE_LABEL, type Role } from "@/lib/domain";
 import { canRead, type ModuleKey } from "@/lib/rbac";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 type NavItem = { href: string; label: string; module: ModuleKey };
 
@@ -23,6 +24,7 @@ const NAV: { group: string; items: NavItem[] }[] = [
     group: "Klienci i finanse",
     items: [
       { href: "/crm", label: "CRM", module: "crm" },
+      { href: "/kpi", label: "Cele i KPI", module: "kpi" },
       { href: "/finances", label: "Finanse", module: "finances" },
       { href: "/experts", label: "Eksperci", module: "experts" },
     ],
@@ -40,7 +42,7 @@ export function Sidebar({
   user,
   unreadCount,
 }: {
-  user: { fullName: string; role: Role; email: string };
+  user: { fullName: string; role: Role; email: string; theme: string };
   unreadCount: number;
 }) {
   const pathname = usePathname();
@@ -93,6 +95,9 @@ export function Sidebar({
       <div className="border-t border-border pt-4">
         <p className="px-3 text-[13px] font-semibold text-ink">{user.fullName}</p>
         <p className="px-3 font-mono text-[10.5px] text-muted">{ROLE_LABEL[user.role]}</p>
+        <div className="mt-3 px-3">
+          <ThemeToggle theme={user.theme} />
+        </div>
         <button
           onClick={() => signOut({ callbackUrl: "/login" })}
           className="mt-2 w-full rounded-lg px-3 py-1.5 text-left text-[13px] text-muted hover:bg-surface-2 hover:text-ink"

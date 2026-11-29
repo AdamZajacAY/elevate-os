@@ -67,6 +67,9 @@ model User {
   expertProfile   ExternalExpert?
   googleCalendar  GoogleCalendarLink?
   opportunities   Opportunity[]       @relation("OpportunityOwner")
+  ownedObjectives Objective[]         @relation("ObjectiveOwner")
+  kpiEntries      KpiEntry[]
+  krCheckIns      KeyResultCheckIn[]
 
   @@index([role, isActive])
   @@map("uzytkownicy")
@@ -212,6 +215,14 @@ model Opportunity {
   expectedCloseDate DateTime?
   ownerId     String?
   owner       User?    @relation("OpportunityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+
+  /// Kanal pozyskania leada — slownik LEAD_SOURCES w src/lib/domain.ts.
+  /// Null = nieokreslony (szanse sprzed wprowadzenia pola).
+  source      String?
+  /// Kiedy lead faktycznie przyszedl. Osobno od `createdAt`, bo szanse bywaja
+  /// wpisywane z opoznieniem albo przenoszone z arkusza — cykl sprzedazy liczony
+  /// od daty wpisu bylby krotszy, niz byl naprawde. Null = liczy sie `createdAt`.
+  leadDate    DateTime?
 
   /// Czynniki decyzji klienta — kody ze slownikow WIN_FACTORS / LOSS_FACTORS
   /// w src/lib/domain.ts. Zbierane przy zamknieciu szansy, zeby dalo sie
@@ -693,6 +704,144 @@ model GdprRequest {
   @@index([subjectType, subjectId])
   @@index([createdAt])
   @@map("zadania_rodo")
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  CELE I KPI
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Wskaznik na pulpicie KPI. Przechowuje KONFIGURACJE, nie wartosc — wartosc
+/// liczy sie przy kazdym wyswietleniu z zywych danych (szanse, projekty, wpisy
+/// czasu) albo, dla wskaznika recznego, z wpisow w `KpiEntry`. Zapamietana
+/// wartosc rozjechalaby sie z danymi przy pierwszej edycji szansy.
+model KpiDefinition {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  /// Klucz z katalogu METRICS (src/lib/kpi.ts) albo MANUAL
+  metric      String
+  /// SPRZEDAZ | KLIENCI | FINANSE | ZESPOL — sekcja na pulpicie
+  category    String
+  /// MONTH | QUARTER | YEAR | LAST_30 | LAST_90 | LAST_365 | ALL
+  period      String   @default("MONTH")
+  target      Float?
+  /// UP = im wiecej, tym lepiej · DOWN = im mniej, tym lepiej (np. cykl sprzedazy)
+  direction   String   @default("UP")
+  /// Prog ostrzezenia w % celu — ponizej niego wskaznik jest czerwony
+  warnThreshold Int    @default(80)
+
+  // ── filtry szans (tylko wskazniki sprzedazowe) ──
+  filterSource      String?
+  filterServiceType String?
+  filterOwnerId     String?
+
+  // ── tylko wskaznik reczny ──
+  /// COUNT | PERCENT | MONEY | DAYS | HOURS | SCORE
+  unit        String?
+  /// SUM | AVG | LAST — jak wpisy z okresu skladaja sie w jedna wartosc
+  aggregation String?
+
+  position    Int      @default(0)
+  isVisible   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  entries KpiEntry[]
+
+  @@index([category, position])
+  @@map("wskazniki_kpi")
+}
+
+/// Wartosc wskaznika recznego — to, czego system nie wie sam (NPS, koszt
+/// marketingu, liczba publikacji).
+model KpiEntry {
+  id        String   @id @default(cuid())
+  kpiId     String
+  kpi       KpiDefinition @relation(fields: [kpiId], references: [id], onDelete: Cascade)
+  date      DateTime
+  value     Float
+  note      String?
+  authorId  String?
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([kpiId, date])
+  @@map("wpisy_kpi")
+}
+
+/// Cel OKR — kierunek na okres (zwykle kwartal), mierzony kluczowymi rezultatami.
+model Objective {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  /// Okres celu — pierwszy i ostatni dzien (wlacznie)
+  periodStart DateTime
+  periodEnd   DateTime
+  ownerId     String?
+  owner       User?    @relation("ObjectiveOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// ACTIVE | CLOSED
+  status      String   @default("ACTIVE")
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  keyResults KeyResult[]
+
+  @@index([status, periodEnd])
+  @@map("cele_okr")
+}
+
+/// Kluczowy rezultat — mierzalny krok od wartosci startowej do docelowej.
+/// Reczny aktualizuje sie check-inem; "z danych" liczy sie z tego samego
+/// katalogu co pulpit KPI, w granicach okresu celu.
+model KeyResult {
+  id          String   @id @default(cuid())
+  objectiveId String
+  objective   Objective @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
+  title       String
+  /// MANUAL | METRIC
+  kind        String   @default("MANUAL")
+  /// Klucz z katalogu METRICS — tylko dla kind = METRIC
+  metric      String?
+  filterSource      String?
+  filterServiceType String?
+  filterOwnerId     String?
+  /// Jednostka wyswietlania; dla METRIC wynika z katalogu
+  unit        String   @default("COUNT")
+  startValue  Float    @default(0)
+  targetValue Float
+  /// Wartosc biezaca rezultatu recznego. Dla METRIC zapisywana dopiero przy
+  /// zamknieciu celu — zamrozony wynik, zeby zamkniety kwartal nie zmienial sie
+  /// razem z danymi, ktore przyszly pozniej.
+  currentValue Float?
+  /// Waga w postepie celu (domyslnie wszystkie rowne)
+  weight      Float    @default(1)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  checkIns KeyResultCheckIn[]
+
+  @@index([objectiveId])
+  @@map("kluczowe_rezultaty")
+}
+
+/// Check-in rezultatu — wartosc w danym momencie, ocena pewnosci i komentarz.
+/// Historia check-inow pokazuje, jak cel dojrzewal, a nie tylko gdzie skonczyl.
+model KeyResultCheckIn {
+  id          String   @id @default(cuid())
+  keyResultId String
+  keyResult   KeyResult @relation(fields: [keyResultId], references: [id], onDelete: Cascade)
+  value       Float?
+  /// ON_TRACK | AT_RISK | OFF_TRACK
+  confidence  String
+  note        String?
+  authorId    String?
+  author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([keyResultId, createdAt])
+  @@map("aktualizacje_kr")
 }
 
 /// Licznik numeracji (kody projektow i zadan) — transakcyjny, bez wyscigu.

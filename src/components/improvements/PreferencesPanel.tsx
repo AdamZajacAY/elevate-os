@@ -21,6 +21,7 @@ const VIEW_LABEL: Record<string, string> = {
   "/gantt": "Harmonogram",
   "/notifications": "Powiadomienia",
   "/crm": "CRM",
+  "/kpi": "Cele i KPI",
   "/finances": "Finanse",
   "/experts": "Eksperci",
   "/improvements": "Panel Usprawnień",

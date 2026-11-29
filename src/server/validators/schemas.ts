@@ -16,7 +16,17 @@ import {
   PROJECT_MEMBER_ROLES,
   WIN_FACTORS,
   LOSS_FACTORS,
+  LEAD_SOURCES,
+  KPI_CATEGORIES,
+  KPI_PERIODS,
+  KPI_DIRECTIONS,
+  KPI_AGGREGATIONS,
+  MANUAL_KPI_UNITS,
+  OBJECTIVE_STATUSES,
+  KEY_RESULT_KINDS,
+  CHECKIN_CONFIDENCE,
 } from "@/lib/domain";
+import { METRIC_KEYS, MANUAL_METRIC } from "@/lib/kpi";
 
 /**
  * Walidacja wejscia API.
@@ -301,6 +311,8 @@ const opportunityFields = {
   expectedCloseDate: optionalDate,
   ownerId: optionalRef,
   notes: optionalText,
+  source: z.union([z.enum(LEAD_SOURCES), z.null()]).optional(),
+  leadDate: optionalDate,
 };
 
 export const opportunityCreateSchema = z.object({
@@ -441,6 +453,7 @@ export const ALLOWED_DEFAULT_VIEWS = [
   "/gantt",
   "/notifications",
   "/crm",
+  "/kpi",
   "/finances",
   "/experts",
   "/improvements",
@@ -572,3 +585,140 @@ export const projectMemberCreateSchema = z.object({
 });
 
 export const projectMemberUpdateSchema = nonEmptyPatch(z.object(memberFields).partial());
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  CELE I KPI
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Liczba z formularza — przyjmuje tez string z przecinkiem ("12,5"). */
+const requiredNumber = z
+  .union([z.number(), z.string().trim().min(1)])
+  .transform((v) => (typeof v === "number" ? v : Number(v.replace(/\s/g, "").replace(",", "."))))
+  .refine((v) => Number.isFinite(v), { message: "Nieprawidlowa liczba" });
+
+/** Liczba opcjonalna i czyszczalna — pominieta zostaje pominieta (zasada pliku). */
+const optionalNumber = z
+  .union([z.number(), z.string(), z.null()])
+  .optional()
+  .transform((v) => {
+    if (v === undefined) return undefined;
+    if (v === null || v === "") return null;
+    const n = typeof v === "number" ? v : Number(String(v).replace(/\s/g, "").replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  });
+
+const filterFields = {
+  filterSource: z.union([z.enum(LEAD_SOURCES), z.null()]).optional(),
+  filterServiceType: z.union([z.enum(SERVICE_TYPES), z.null()]).optional(),
+  filterOwnerId: optionalRef,
+};
+
+const kpiFields = {
+  name: z.string().trim().min(2, "Nazwa wskaźnika ma minimum 2 znaki").max(120),
+  description: optionalText,
+  metric: z.enum([...METRIC_KEYS, MANUAL_METRIC]),
+  category: z.enum(KPI_CATEGORIES),
+  period: z.enum(KPI_PERIODS),
+  target: optionalNumber,
+  direction: z.enum(KPI_DIRECTIONS),
+  warnThreshold: z.number().int().min(1).max(99),
+  ...filterFields,
+  unit: z.union([z.enum(MANUAL_KPI_UNITS), z.null()]).optional(),
+  aggregation: z.union([z.enum(KPI_AGGREGATIONS), z.null()]).optional(),
+  position: z.number().int().min(0).max(100_000),
+  isVisible: z.boolean(),
+};
+
+/**
+ * Tworzenie wskaznika. Kategoria i kierunek sa opcjonalne — dla wskaznika
+ * z katalogu wynikaja z katalogu (trasa je uzupelnia), reczny wybiera je sam.
+ */
+export const kpiCreateSchema = z
+  .object({
+    ...kpiFields,
+    category: kpiFields.category.optional(),
+    direction: kpiFields.direction.optional(),
+    period: kpiFields.period.default("MONTH"),
+    warnThreshold: kpiFields.warnThreshold.default(80),
+    position: kpiFields.position.optional(),
+    isVisible: kpiFields.isVisible.default(true),
+  })
+  .refine((v) => v.metric !== MANUAL_METRIC || (!!v.unit && !!v.aggregation), {
+    message: "Wskaźnik ręczny wymaga jednostki i sposobu sumowania wpisów",
+    path: ["unit"],
+  });
+
+export const kpiUpdateSchema = nonEmptyPatch(z.object(kpiFields).partial());
+
+export const kpiReorderSchema = z.object({
+  ids: z.array(z.string().min(1)).min(1).max(500),
+});
+
+export const kpiEntryCreateSchema = z.object({
+  date: requiredDate,
+  value: requiredNumber,
+  note: optionalText,
+});
+
+const objectiveFields = {
+  title: z.string().trim().min(3, "Cel ma minimum 3 znaki").max(200),
+  description: optionalText,
+  periodStart: optionalRequiredDate,
+  periodEnd: optionalRequiredDate,
+  ownerId: optionalRef,
+  status: z.enum(OBJECTIVE_STATUSES),
+  position: z.number().int().min(0).max(100_000),
+};
+
+export const objectiveCreateSchema = z
+  .object({
+    ...objectiveFields,
+    periodStart: requiredDate,
+    periodEnd: requiredDate,
+    status: objectiveFields.status.default("ACTIVE"),
+    position: objectiveFields.position.optional(),
+  })
+  .refine((v) => v.periodEnd >= v.periodStart, {
+    message: "Koniec okresu nie może być przed jego początkiem",
+    path: ["periodEnd"],
+  });
+
+export const objectiveUpdateSchema = nonEmptyPatch(z.object(objectiveFields).partial());
+
+const keyResultFields = {
+  title: z.string().trim().min(3, "Rezultat ma minimum 3 znaki").max(200),
+  kind: z.enum(KEY_RESULT_KINDS),
+  metric: z.union([z.enum(METRIC_KEYS), z.null()]).optional(),
+  ...filterFields,
+  unit: z.enum(MANUAL_KPI_UNITS),
+  startValue: requiredNumber,
+  targetValue: requiredNumber,
+  weight: z.number().min(0.1).max(10),
+  position: z.number().int().min(0).max(100_000),
+};
+
+export const keyResultCreateSchema = z
+  .object({
+    ...keyResultFields,
+    kind: keyResultFields.kind.default("MANUAL"),
+    unit: keyResultFields.unit.default("COUNT"),
+    startValue: keyResultFields.startValue.default(0),
+    weight: keyResultFields.weight.default(1),
+    position: keyResultFields.position.optional(),
+  })
+  .refine((v) => v.kind !== "METRIC" || !!v.metric, {
+    message: "Wybierz wskaźnik, z którego liczy się rezultat",
+    path: ["metric"],
+  })
+  .refine((v) => v.targetValue !== v.startValue, {
+    message: "Wartość docelowa musi różnić się od startowej",
+    path: ["targetValue"],
+  });
+
+export const keyResultUpdateSchema = nonEmptyPatch(z.object(keyResultFields).partial());
+
+export const checkInCreateSchema = z.object({
+  value: optionalNumber,
+  confidence: z.enum(CHECKIN_CONFIDENCE),
+  note: optionalText,
+});

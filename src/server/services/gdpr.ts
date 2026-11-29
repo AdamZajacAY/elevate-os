@@ -67,8 +67,18 @@ export async function exportUserData(userId: string) {
   });
   if (!user) return null;
 
-  const [tasks, timeLogs, comments, notes, improvements, notifications, ownedProjects] =
-    await Promise.all([
+  const [
+    tasks,
+    timeLogs,
+    comments,
+    notes,
+    improvements,
+    notifications,
+    ownedProjects,
+    objectives,
+    checkIns,
+    kpiEntries,
+  ] = await Promise.all([
       prisma.task.findMany({
         where: { assigneeId: userId },
         select: { code: true, title: true, status: true, dueDate: true, createdAt: true },
@@ -97,6 +107,19 @@ export async function exportUserData(userId: string) {
         where: { ownerId: userId },
         select: { code: true, name: true, status: true },
       }),
+      // Cele i KPI: komentarze w check-inach i wpisach to tresc autorstwa osoby.
+      prisma.objective.findMany({
+        where: { ownerId: userId },
+        select: { title: true, periodStart: true, periodEnd: true, status: true },
+      }),
+      prisma.keyResultCheckIn.findMany({
+        where: { authorId: userId },
+        select: { value: true, confidence: true, note: true, createdAt: true },
+      }),
+      prisma.kpiEntry.findMany({
+        where: { authorId: userId },
+        select: { date: true, value: true, note: true, createdAt: true },
+      }),
     ]);
 
   return {
@@ -110,6 +133,9 @@ export async function exportUserData(userId: string) {
     notatkiZeSpotkan: notes,
     zgloszeniaUsprawnien: improvements,
     powiadomienia: notifications,
+    celeOkr: objectives,
+    checkInyOkr: checkIns,
+    wpisyKpi: kpiEntries,
   };
 }
 
