@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/server/session";
-import { canSeeFinancials } from "@/lib/rbac";
+import { canSeeFinancials, isAdmin } from "@/lib/rbac";
+import { isOverdue } from "@/lib/tasks";
 import { CrmTabs } from "@/components/crm/CrmTabs";
 
 export const metadata = { title: "CRM — ELEVATE OS" };
@@ -16,13 +17,18 @@ export default async function CrmPage({
 
   const [clients, opportunities, owners] = await Promise.all([
     prisma.client.findMany({
-      include: { _count: { select: { contacts: true, projects: true, opportunities: true } } },
+      include: {
+        _count: { select: { contacts: true, projects: true, opportunities: true } },
+        owner: { select: { fullName: true } },
+        tasks: { where: { status: { not: "DONE" } }, select: { dueDate: true, status: true } },
+      },
       orderBy: { name: "asc" },
     }),
     prisma.opportunity.findMany({
       include: {
-        client: { select: { id: true, name: true, segment: true } },
+        client: { select: { id: true, name: true, segment: true, ownerId: true } },
         owner: { select: { id: true, fullName: true } },
+        tasks: { where: { status: { not: "DONE" } }, select: { dueDate: true, status: true } },
       },
       orderBy: [{ expectedCloseDate: "asc" }],
     }),
@@ -42,6 +48,7 @@ export default async function CrmPage({
       canDelete={user.role === "ADMIN"}
       showMoney={showMoney}
       owners={owners}
+      currentUser={{ id: user.id, isAdmin: isAdmin(user.role) }}
       clients={clients.map((c) => ({
         id: c.id,
         name: c.name,
@@ -54,6 +61,9 @@ export default async function CrmPage({
         contacts: c._count.contacts,
         projects: c._count.projects,
         opportunities: c._count.opportunities,
+        ownerName: c.owner?.fullName ?? null,
+        openTasks: c.tasks.length,
+        overdueTasks: c.tasks.filter((t) => isOverdue(t.dueDate, t.status)).length,
       }))}
       opportunities={opportunities.map((o) => ({
         id: o.id,
@@ -75,6 +85,9 @@ export default async function CrmPage({
         source: o.source,
         leadDate: (o.leadDate ?? o.createdAt).toISOString(),
         notes: o.notes,
+        clientOwnerId: o.client.ownerId,
+        openTasks: o.tasks.length,
+        overdueTasks: o.tasks.filter((t) => isOverdue(t.dueDate, t.status)).length,
       }))}
     />
   );

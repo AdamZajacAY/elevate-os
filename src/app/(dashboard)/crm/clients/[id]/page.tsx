@@ -2,13 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/server/session";
-import { canSeeFinancials } from "@/lib/rbac";
+import { canSeeFinancials, isAdmin } from "@/lib/rbac";
 import { Card, CardHeader, StatTile, RedactedValue } from "@/components/ui/Card";
 import { Pill, ragTone } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ClientContacts } from "@/components/crm/ClientContacts";
 import { MeetingNotes } from "@/components/projects/MeetingNotes";
 import { EditClientButton } from "@/components/crm/EditClientButton";
+import { ClientTasks } from "@/components/crm/ClientTasks";
+import { selfServiceCrmAssignees, isOverdue } from "@/lib/tasks";
 import {
   CLIENT_SEGMENT_LABEL,
   CLIENT_STATUS_LABEL,
@@ -34,9 +36,26 @@ export default async function ClientDetailPage({
     include: {
       contacts: { orderBy: [{ isPrimary: "desc" }, { fullName: "asc" }] },
       projects: { orderBy: { createdAt: "desc" } },
+      owner: { select: { id: true, fullName: true, isActive: true } },
       opportunities: {
         include: { owner: { select: { fullName: true } } },
         orderBy: { createdAt: "desc" },
+      },
+      // Zadania sprzedazowe — klienta ogolnie i wszystkich jego szans.
+      tasks: {
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          status: true,
+          priority: true,
+          dueDate: true,
+          opportunityId: true,
+          opportunity: { select: { title: true } },
+          assignee: { select: { fullName: true } },
+          collaborators: { select: { user: { select: { fullName: true } } } },
+        },
+        orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
       },
       meetingNotes: {
         include: {
@@ -66,6 +85,19 @@ export default async function ClientDetailPage({
   ]);
 
   const showMoney = canSeeFinancials(user.role);
+  const activeIds = new Set(teamMembers.map((m) => m.id));
+  // Zadanie z notatki: bez uprawnien administratora — siebie albo opiekuna klienta.
+  const crmAssigneeIds = isAdmin(user.role)
+    ? undefined
+    : selfServiceCrmAssignees({ clientOwnerId: client.ownerId }, user.id, (id) => activeIds.has(id));
+  const openTasksByOpportunity = new Map<string, { open: number; overdue: number }>();
+  for (const t of client.tasks) {
+    if (!t.opportunityId || t.status === "DONE") continue;
+    const agg = openTasksByOpportunity.get(t.opportunityId) ?? { open: 0, overdue: 0 };
+    agg.open += 1;
+    if (isOverdue(t.dueDate, t.status)) agg.overdue += 1;
+    openTasksByOpportunity.set(t.opportunityId, agg);
+  }
   const activeProjects = client.projects.filter((p) => p.status !== "CLOSED").length;
   const openOpportunities = client.opportunities.filter((o) => o.status === "OPEN");
   // Wartosc dotychczasowej wspolpracy — suma umow wszystkich projektow klienta.
@@ -90,6 +122,12 @@ export default async function ClientDetailPage({
             {[client.industry, client.city].filter(Boolean).join(" · ") || "Brak danych branżowych"}
             {" · ostatni kontakt "}
             {formatDate(client.lastContactAt)}
+            {" · opiekun: "}
+            <span className="font-semibold text-ink">
+              {client.owner
+                ? `${client.owner.fullName}${client.owner.isActive ? "" : " (konto nieaktywne)"}`
+                : "brak"}
+            </span>
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2.5">
@@ -104,7 +142,10 @@ export default async function ClientDetailPage({
               city: client.city,
               website: client.website,
               notes: client.notes,
+              ownerId: client.ownerId,
             }}
+            owners={teamMembers}
+            currentUserId={user.id}
           />
           <Link
             href="/crm"
@@ -131,7 +172,8 @@ export default async function ClientDetailPage({
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_1fr]">
+      {/* minmax(0,1fr): bez tego kolumna na telefonie rosla do szerokosci najdluzszego maila */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <ClientContacts clientId={client.id} contacts={client.contacts} />
 
         <Card>
@@ -167,6 +209,18 @@ export default async function ClientDetailPage({
                         {showMoney ? (formatMoney(o.value) ?? "—") : "——"} · {o.probability}%
                       </span>
                     </div>
+                    {(() => {
+                      const agg = openTasksByOpportunity.get(o.id);
+                      if (!agg) return null;
+                      return (
+                        <p className="mt-0.5 text-[11.5px] text-muted">
+                          {agg.open} {agg.open === 1 ? "otwarte zadanie" : "otwarte zadania"}
+                          {agg.overdue > 0 && (
+                            <span className="font-semibold text-crit"> · {agg.overdue} po terminie</span>
+                          )}
+                        </p>
+                      );
+                    })()}
                     {o.convertedProjectId && (
                       <Link
                         href={`/projects/${o.convertedProjectId}`}
@@ -183,11 +237,40 @@ export default async function ClientDetailPage({
         </Card>
       </div>
 
-      {/* Notatka klienta nie ma projektu, wiec konwersja punktu pyta, do ktorego trafi */}
+      <ClientTasks
+        tasks={client.tasks.map((t) => ({
+          id: t.id,
+          code: t.code,
+          title: t.title,
+          status: t.status,
+          priority: t.priority,
+          dueDate: t.dueDate ? t.dueDate.toISOString() : null,
+          assigneeName: t.assignee?.fullName ?? null,
+          collaboratorNames: t.collaborators.map((c) => c.user.fullName),
+          opportunityId: t.opportunityId,
+          opportunityTitle: t.opportunity?.title ?? null,
+        }))}
+        context={{
+          clientId: client.id,
+          clientName: client.name,
+          clientOwnerId: client.ownerId,
+          // Zadanie zaklada sie przy otwartej sprzedazy — zamknieta szansa ma juz swoj wynik.
+          opportunities: openOpportunities.map((o) => ({
+            id: o.id,
+            title: o.title,
+            ownerId: o.ownerId,
+          })),
+        }}
+        users={teamMembers}
+        currentUser={{ id: user.id, isAdmin: isAdmin(user.role) }}
+      />
+
+      {/* Notatka klienta nie ma projektu — punkt trafia do projektu albo jako zadanie CRM */}
       <MeetingNotes
         clientId={client.id}
         teamMembers={teamMembers}
         projects={openProjects}
+        crmAssigneeIds={crmAssigneeIds}
         notes={client.meetingNotes.map((n) => ({
           id: n.id,
           title: n.title,

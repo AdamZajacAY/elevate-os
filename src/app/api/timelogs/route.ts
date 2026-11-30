@@ -22,6 +22,10 @@ export const POST = withAuth("tasks", async (user, req) => {
       select: { projectId: true },
     });
     if (!task) return fail(422, "Wskazane zadanie nie istnieje");
+    // Wpis czasu jest kosztem projektu (rentownosc) — zadanie sprzedazowe go nie ma.
+    if (task.projectId === null) {
+      return fail(422, "Na zadaniu sprzedażowym nie rejestruje się czasu — godziny liczą się do rentowności projektów");
+    }
     if (task.projectId !== data.projectId) {
       return fail(422, "Zadanie nalezy do innego projektu");
     }

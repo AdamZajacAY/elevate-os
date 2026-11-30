@@ -311,15 +311,24 @@ export type Timeliness = {
 export async function getTimeliness(): Promise<Timeliness> {
   const now = new Date();
   const [tasks, milestones, overdueTasks, overdueMilestones] = await Promise.all([
+    // Terminowosc realizacji projektow — zadania sprzedazowe (CRM) maja wlasny rytm
+    // i nie powinny psuc wskaznika dostaw.
     prisma.task.findMany({
-      where: { status: "DONE", completedAt: { not: null }, dueDate: { not: null } },
+      where: {
+        status: "DONE",
+        completedAt: { not: null },
+        dueDate: { not: null },
+        projectId: { not: null },
+      },
       select: { dueDate: true, completedAt: true },
     }),
     prisma.milestone.findMany({
       where: { completedAt: { not: null } },
       select: { dueDate: true, completedAt: true },
     }),
-    prisma.task.count({ where: { status: { not: "DONE" }, dueDate: { lt: now } } }),
+    prisma.task.count({
+      where: { status: { not: "DONE" }, dueDate: { lt: now }, projectId: { not: null } },
+    }),
     prisma.milestone.count({ where: { completedAt: null, dueDate: { lt: now } } }),
   ]);
 

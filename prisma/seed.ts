@@ -446,7 +446,15 @@ async function main() {
       },
     });
   }
-  await prisma.counter.update({ where: { key: "ZAD" }, data: { value: taskNo } });
+  // Licznik = najwyzszy istniejacy numer, nie liczba zadan demonstracyjnych: zadania
+  // zalozone w aplikacji (ZAD-0017 i dalej) przezywaja ponowny seed, a zresetowany
+  // licznik wydalby ich kod drugi raz i zapis zadania konczylby sie bledem unikalnosci.
+  const zadCodes = await prisma.task.findMany({
+    where: { code: { startsWith: "ZAD-" } },
+    select: { code: true },
+  });
+  const zadMax = zadCodes.reduce((max, t) => Math.max(max, Number(t.code.slice(4)) || 0), taskNo);
+  await prisma.counter.update({ where: { key: "ZAD" }, data: { value: zadMax } });
 
   console.log("→ Wpisy czasu");
   // Rentownosc liczy sie wylacznie z TimeLog (spec 02/04), wiec godziny rzeczywiste
@@ -470,6 +478,8 @@ async function main() {
     ]),
   );
   for (const task of seededTasks) {
+    // Wpis czasu jest kosztem projektu — zadania sprzedazowe (CRM) go nie maja.
+    if (!task.projectId) continue;
     const existing = await prisma.timeLog.count({ where: { taskId: task.id } });
     if (existing > 0) continue;
     const userId = task.assigneeId ?? adminId;
@@ -651,6 +661,62 @@ async function main() {
         },
       });
     }
+  }
+
+  console.log("→ Zadania sprzedażowe (CRM)");
+  // Opiekunowie klientow. Trailmark celowo bez opiekuna — pokazuje, ze zadanie trafia
+  // wtedy do osoby, ktora je zaklada. Nie nadpisujemy opiekuna ustawionego recznie.
+  for (const [ci, ownerId] of [
+    [0, partnerId],
+    [1, partnerId],
+    [3, adminId],
+  ] as const) {
+    await prisma.client.updateMany({ where: { id: clients[ci].id, ownerId: null }, data: { ownerId } });
+  }
+  type CrmTaskSpec = {
+    client: number;
+    opportunity?: string;
+    title: string;
+    status: string;
+    priority: string;
+    assigneeId: string;
+    createdById: string;
+    due: number;
+    collaborators?: string[];
+  };
+  const crmTaskSpecs: CrmTaskSpec[] = [
+    { client: 0, opportunity: "Optymalizacja PIM NordicHome", title: "Dopytać o decyzję w sprawie oferty PIM", status: "TODO", priority: "HIGH", assigneeId: partnerId, createdById: partnerId, due: -3, collaborators: [consultantId] },
+    { client: 0, title: "Umówić przegląd kwartalny współpracy", status: "TODO", priority: "MEDIUM", assigneeId: partnerId, createdById: adminId, due: 6 },
+    { client: 1, opportunity: "Ekspansja VitaPharm na rynek DACH", title: "Przygotować wycenę wariantu DACH light", status: "IN_PROGRESS", priority: "HIGH", assigneeId: partnerId, createdById: partnerId, due: 4, collaborators: [consultant2Id] },
+    // Zadanie CRM u konsultanta — widzi je w "Moich zadaniach", choc modul CRM ma zamkniety.
+    { client: 1, title: "Zebrać dane sprzedażowe z marketplace", status: "TODO", priority: "MEDIUM", assigneeId: consultantId, createdById: adminId, due: -2 },
+    { client: 3, opportunity: "Audyt kanału B2B Formatec", title: "Wysłać agendę konsultacji", status: "TODO", priority: "MEDIUM", assigneeId: partnerId, createdById: adminId, due: 1 },
+    { client: 2, title: "Zadzwonić po decyzję zarządu w sprawie opieki", status: "TODO", priority: "CRITICAL", assigneeId: adminId, createdById: adminId, due: -1 },
+    { client: 2, opportunity: "Stała opieka Trailmark po wdrożeniu", title: "Wysłać podsumowanie spotkania otwierającego", status: "DONE", priority: "MEDIUM", assigneeId: partnerId, createdById: partnerId, due: -12 },
+  ];
+  for (const spec of crmTaskSpecs) {
+    const clientId = clients[spec.client].id;
+    const exists = await prisma.task.findFirst({ where: { clientId, title: spec.title } });
+    if (exists) continue;
+    const opportunity = spec.opportunity
+      ? await prisma.opportunity.findFirst({ where: { clientId, title: spec.opportunity }, select: { id: true } })
+      : null;
+    const counter = await prisma.counter.update({ where: { key: "ZAD" }, data: { value: { increment: 1 } } });
+    await prisma.task.create({
+      data: {
+        code: `ZAD-${String(counter.value).padStart(4, "0")}`,
+        clientId,
+        opportunityId: opportunity?.id ?? null,
+        title: spec.title,
+        status: spec.status,
+        priority: spec.priority,
+        assigneeId: spec.assigneeId,
+        createdById: spec.createdById,
+        dueDate: at(spec.due),
+        completedAt: spec.status === "DONE" ? at(spec.due) : null,
+        collaborators: { create: (spec.collaborators ?? []).map((userId) => ({ userId })) },
+      },
+    });
   }
 
   console.log("→ Notatki ze spotkań");

@@ -158,6 +158,34 @@ Przeliczany po każdej zmianie zadania, terminu projektu i ryzyka.
   Ponowna konwersja tej samej szansy kończy się `409`.
 - Karta klienta z pełną historią współpracy: kontakty, szanse, wszystkie projekty w czasie.
 
+### Zadania sprzedażowe w CRM — poza specyfikacją v1.0 (listopad 2026)
+Zadanie należy do **projektu albo klienta** (opcjonalnie konkretnej szansy) — pilnuje tego
+ograniczenie `CHECK` w migracji `5_zadania_crm`, bo Prisma nie wyraża go w schemacie. To ten sam
+rekord `Task`: zadanie z karty klienta jest na tablicy **Zadania** (filtr „Sprzedaż (CRM)”) i
+w **Moich zadaniach** wykonawcy oraz współpracowników — nie ma drugiej listy.
+
+- **Wykonawca ustawia się sam** ([`src/lib/tasks.ts`](src/lib/tasks.ts)): opiekun szansy, potem
+  opiekun klienta (nowe pole `Client.ownerId`, domyślnie osoba zakładająca klienta), a bez nich —
+  autor zadania. Bez uprawnień administratora można wybrać tylko siebie albo opiekuna.
+- **Zmianę wykonawcy zadania sprzedażowego robi Administrator.** W zadaniach projektowych bez
+  zmian — opiekun projektu albo obecny wykonawca. Reguły uprawnień są w jednym miejscu:
+  `taskPermissions` w [`src/server/access.ts`](src/server/access.ts).
+- **Współpracownicy** (`TaskCollaborator`) — dokłada ich wykonawca, autor, opiekun projektu
+  albo Administrator/Partner; każdy może sam zrezygnować. Współpracownik widzi zadanie w „Moich
+  zadaniach”, komentuje i zmienia status, ale nie przejmuje odpowiedzialności. Przy zadaniu
+  projektowym dostaje ten sam wgląd w projekt co wykonawca (`projectScopeWhere`).
+- **Konsultant** modułu CRM nie widzi, ale zadanie sprzedażowe przypisane do niego (albo
+  z nim jako współpracownikiem) ma u siebie — z nazwą klienta bez linku.
+- Na zadaniu sprzedażowym **nie rejestruje się czasu** — wpis czasu jest kosztem projektu
+  (rentowność). Terminowość w Finansach liczy tylko zadania projektowe; wskaźnik KPI
+  „Terminowość zadań” obejmuje oba rodzaje.
+- Punkt notatki ze spotkania z klientem może trafić do projektu **albo** jako zadanie CRM
+  u tego klienta.
+- **Po terminie = czerwone podświetlenie** wiersza/karty (klasy `task-overdue` w
+  `globals.css`) zawsze z etykietą „po terminie · N dni” — na tablicy, w liście, w Moich
+  zadaniach, na pulpicie, karcie projektu, karcie klienta i w pipeline (licznik na szansie).
+  Termin „dziś” jeszcze nie jest po terminie.
+
 ### Dashboard finansowy (spec 04) — Faza 3
 [`src/server/services/finance.ts`](src/server/services/finance.ts):
 - **Rentowność** per projekt i per klient: wartość umowy vs. koszt pracy (godziny × stawka

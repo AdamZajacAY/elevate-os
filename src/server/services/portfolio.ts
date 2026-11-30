@@ -9,6 +9,8 @@ export async function getDashboardData(userId: string, role: Role) {
   const scope = projectScopeWhere(role, userId);
   const now = new Date();
   const horizon = new Date(now.getTime() + 14 * 86_400_000);
+  // "Moje zadania" = odpowiadam albo wspolpracuje — projektowe i sprzedazowe (CRM).
+  const mine = { OR: [{ assigneeId: userId }, { collaborators: { some: { userId } } }] };
 
   const [projects, myTasks, overdueTasks, upcomingMilestones, openRisks] = await Promise.all([
     prisma.project.findMany({
@@ -28,7 +30,7 @@ export async function getDashboardData(userId: string, role: Role) {
       orderBy: { updatedAt: "desc" },
     }),
     prisma.task.findMany({
-      where: { assigneeId: userId, status: { not: "DONE" } },
+      where: { ...mine, status: { not: "DONE" } },
       select: {
         id: true,
         code: true,
@@ -36,13 +38,17 @@ export async function getDashboardData(userId: string, role: Role) {
         status: true,
         priority: true,
         dueDate: true,
+        assigneeId: true,
         project: { select: { id: true, code: true, name: true } },
+        client: { select: { name: true } },
       },
-      orderBy: [{ dueDate: "asc" }],
+      orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }],
       take: 8,
     }),
+    // Od poczatku dnia: zadanie z terminem na dzis nie jest jeszcze po terminie
+    // (ta sama regula co czerwone wyroznienie na listach — `isOverdue`).
     prisma.task.count({
-      where: { assigneeId: userId, status: { not: "DONE" }, dueDate: { lt: now } },
+      where: { ...mine, status: { not: "DONE" }, dueDate: { lt: startOfDay(now) } },
     }),
     prisma.milestone.findMany({
       where: {
@@ -94,8 +100,15 @@ export async function getDashboardData(userId: string, role: Role) {
 /** Terminowosc: udzial zadan zamknietych w terminie (spec 04). */
 export async function getOnTimeRatio(userId: string, role: Role): Promise<number | null> {
   const scope = projectScopeWhere(role, userId);
+  // Terminowosc dostaw projektowych — zadania sprzedazowe (bez projektu) sie nie licza.
   const done = await prisma.task.findMany({
-    where: { status: "DONE", completedAt: { not: null }, dueDate: { not: null }, project: scope },
+    where: {
+      status: "DONE",
+      completedAt: { not: null },
+      dueDate: { not: null },
+      projectId: { not: null },
+      project: scope,
+    },
     select: { dueDate: true, completedAt: true },
   });
   if (done.length === 0) return null;

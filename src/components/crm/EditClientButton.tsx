@@ -5,7 +5,15 @@ import { useRouter } from "next/navigation";
 import { ClientDialog, type ClientFormValues } from "@/components/crm/ClientDialog";
 
 /** Przycisk edycji na karcie klienta — strona jest serwerowa, okno musi być klienckie. */
-export function EditClientButton({ client }: { client: ClientFormValues }) {
+export function EditClientButton({
+  client,
+  owners,
+  currentUserId,
+}: {
+  client: ClientFormValues;
+  owners: { id: string; fullName: string }[];
+  currentUserId: string;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
@@ -21,6 +29,8 @@ export function EditClientButton({ client }: { client: ClientFormValues }) {
       {open && (
         <ClientDialog
           client={client}
+          owners={owners}
+          currentUserId={currentUserId}
           onClose={() => setOpen(false)}
           onSaved={() => {
             setOpen(false);

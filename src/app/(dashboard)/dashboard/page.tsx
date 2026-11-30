@@ -7,6 +7,8 @@ import { Pill, ragTone, priorityTone } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PHASES, PHASE_LABEL, PHASE_DESC, PRIORITY_LABEL } from "@/lib/domain";
 import { formatMoney, formatDate, daysUntil } from "@/lib/format";
+import { isOverdue } from "@/lib/tasks";
+import { OverdueBadge, OVERDUE_ROW } from "@/components/tasks/Overdue";
 
 export const metadata = { title: "Pulpit — ELEVATE OS" };
 export const dynamic = "force-dynamic";
@@ -81,7 +83,7 @@ export default async function DashboardPage() {
         </div>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader
             title="Moje zadania"
@@ -99,29 +101,45 @@ export default async function DashboardPage() {
               <ul className="space-y-1">
                 {data.myTasks.map((task) => {
                   const days = daysUntil(task.dueDate);
+                  const overdue = isOverdue(task.dueDate, task.status);
                   return (
                     <li key={task.id}>
                       <Link
                         href={`/tasks/${task.id}`}
-                        className="flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-surface-2"
+                        className={`flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-surface-2 ${overdue ? OVERDUE_ROW : ""}`}
                       >
-                        <span className="font-mono text-[10.5px] text-muted">{task.code}</span>
-                        <span className="min-w-0 flex-1 truncate text-[13.5px] text-ink">
-                          {task.title}
+                        <span className="hidden font-mono text-[10.5px] text-muted sm:inline">
+                          {task.code}
                         </span>
-                        <Pill tone={priorityTone(task.priority)}>
-                          {PRIORITY_LABEL[task.priority as keyof typeof PRIORITY_LABEL]}
-                        </Pill>
-                        <span
-                          className={`w-[74px] shrink-0 text-right font-mono text-[11px] ${
-                            days !== null && days < 0
-                              ? "text-crit"
-                              : days !== null && days <= 3
-                                ? "text-warn"
-                                : "text-muted"
-                          }`}
-                        >
-                          {task.dueDate ? formatDate(task.dueDate) : "bez terminu"}
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[13.5px] text-ink">{task.title}</span>
+                          <span className="block truncate text-[11px] text-muted">
+                            {task.project
+                              ? task.project.code
+                              : `CRM · ${task.client?.name ?? "klient"}`}
+                            {task.assigneeId !== user.id && " · współpraca"}
+                          </span>
+                        </span>
+                        {/* Etykieta nad data, nie obok — na telefonie wiersz sie nie miescil */}
+                        <span className="flex shrink-0 flex-col items-end gap-1">
+                          {overdue ? (
+                            <OverdueBadge dueDate={task.dueDate} />
+                          ) : (
+                            <Pill tone={priorityTone(task.priority)}>
+                              {PRIORITY_LABEL[task.priority as keyof typeof PRIORITY_LABEL]}
+                            </Pill>
+                          )}
+                          <span
+                            className={`font-mono text-[11px] ${
+                              overdue
+                                ? "font-semibold text-crit"
+                                : days !== null && days <= 3
+                                  ? "text-warn"
+                                  : "text-muted"
+                            }`}
+                          >
+                            {task.dueDate ? formatDate(task.dueDate) : "bez terminu"}
+                          </span>
                         </span>
                       </Link>
                     </li>

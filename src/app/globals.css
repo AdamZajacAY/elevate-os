@@ -171,6 +171,20 @@ input[type="date"]:not(:focus)[value=""] {
    Raport zyje w oknie modalnym: `fixed inset-0` z przyciemnieniem i wlasnym
    przewijaniem. Bez tych regul `window.print()` drukowal nawigacje aplikacji,
    przyciemnione tlo i tylko pierwszy ekran tabeli. */
+/*
+ * Zadanie po terminie — czerwone podswietlenie wiersza albo karty.
+ * Nakladka gradientem, nie kolor tla: --crit-soft jest polprzezroczysty, a hover
+ * wierszy zmienia background-color — podswietlenie zostaje tez pod kursorem.
+ * Kolor nigdy nie dziala sam: obok zawsze stoi etykieta "po terminie".
+ */
+.task-overdue {
+  background-image: linear-gradient(var(--crit-soft), var(--crit-soft));
+}
+/* Pasek na lewej krawedzi wiersza listy (karty maja czerwona ramke). */
+.task-overdue-bar {
+  box-shadow: inset 3px 0 0 var(--crit);
+}
+
 @media print {
   body * {
     visibility: hidden;

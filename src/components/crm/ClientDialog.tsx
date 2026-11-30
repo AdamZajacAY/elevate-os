@@ -21,6 +21,7 @@ export type ClientFormValues = {
   city: string | null;
   website: string | null;
   notes: string | null;
+  ownerId: string | null;
 };
 
 /**
@@ -32,10 +33,16 @@ export type ClientFormValues = {
  */
 export function ClientDialog({
   client,
+  owners,
+  currentUserId,
   onClose,
   onSaved,
 }: {
   client?: ClientFormValues;
+  /** Aktywni uzytkownicy — kandydaci na opiekuna. */
+  owners: { id: string; fullName: string }[];
+  /** Nowy klient domyslnie dostaje opiekuna w osobie zakladajacego. */
+  currentUserId: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -77,6 +84,7 @@ export function ClientDialog({
         city: text("city"),
         website: text("website"),
         notes: text("notes"),
+        ownerId: text("ownerId") || null,
       }),
     });
 
@@ -141,6 +149,28 @@ export function ClientDialog({
                 </option>
               ))}
             </select>
+          </label>
+          <label className="block sm:col-span-2">
+            <span className={dialogLabel}>Opiekun klienta</span>
+            <select
+              name="ownerId"
+              className={dialogField}
+              defaultValue={client ? (client.ownerId ?? "") : currentUserId}
+            >
+              <option value="">bez opiekuna</option>
+              {/* Opiekun nieaktywny (np. po odejsciu) zostaje widoczny, dopoki ktos go nie zmieni. */}
+              {client?.ownerId && !owners.some((o) => o.id === client.ownerId) && (
+                <option value={client.ownerId}>(konto nieaktywne)</option>
+              )}
+              {owners.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {o.fullName}
+                </option>
+              ))}
+            </select>
+            <span className="mt-1 block text-[11.5px] text-muted">
+              Zadania zakładane na karcie klienta trafiają domyślnie do opiekuna.
+            </span>
           </label>
           <label className="block">
             <span className={dialogLabel}>NIP</span>

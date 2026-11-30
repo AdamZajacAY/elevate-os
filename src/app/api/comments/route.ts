@@ -1,7 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { commentCreateSchema } from "@/server/validators/schemas";
-import { canReadAllProjects } from "@/lib/rbac";
 import { canViewTask } from "@/server/access";
 import { notifyMentions } from "@/server/services/notifications";
 import { audit } from "@/server/services/audit";
@@ -28,18 +27,15 @@ export const GET = withAuth("tasks", async (user, req) => {
 export const POST = withAuth("tasks", async (user, req) => {
   const data = await parseBody(req, commentCreateSchema);
 
+  // Komentowac moze ten, kto widzi zadanie — ta sama regula co lista i karta zadania
+  // (wykonawca, wspolpracownik, zespol projektu, pelny odczyt portfela).
   const task = await prisma.task.findUnique({
     where: { id: data.taskId },
-    include: { project: { select: { id: true, ownerId: true } } },
+    select: { id: true, code: true, title: true },
   });
-  if (!task) return fail(404, "Zadanie nie istnieje");
-
-  // Komentowac moze ten, kto widzi zadanie.
-  const mayComment =
-    canReadAllProjects(user.role) ||
-    task.assigneeId === user.id ||
-    task.project.ownerId === user.id;
-  if (!mayComment) return fail(403, "Brak dostępu do tego zadania");
+  if (!task || !(await canViewTask(user.id, user.role, task.id))) {
+    return fail(404, "Zadanie nie istnieje");
+  }
 
   const comment = await prisma.comment.create({
     data: {
@@ -59,7 +55,6 @@ export const POST = withAuth("tasks", async (user, req) => {
     taskId: task.id,
     taskCode: task.code,
     taskTitle: task.title,
-    projectId: task.projectId,
     excerpt: data.body.slice(0, 120),
   });
 

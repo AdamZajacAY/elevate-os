@@ -22,6 +22,7 @@ import { formatMoney, formatDate } from "@/lib/format";
 import { NewOpportunityDialog } from "@/components/crm/NewOpportunityDialog";
 import { ConvertDialog } from "@/components/crm/ConvertDialog";
 import { CloseOpportunityDialog } from "@/components/crm/CloseOpportunityDialog";
+import { CrmTaskDialog } from "@/components/crm/CrmTaskDialog";
 
 export type OpportunityRow = {
   id: string;
@@ -44,12 +45,17 @@ export type OpportunityRow = {
   source: string | null;
   leadDate: string | null;
   notes: string | null;
+  /** Opiekun klienta — drugi w kolejce na wykonawce zadania szansy. */
+  clientOwnerId: string | null;
+  openTasks: number;
+  overdueTasks: number;
 };
 
 export function CrmPipeline({
   opportunities,
   clients,
   owners,
+  currentUser,
   canConvert,
   canDelete,
   showMoney,
@@ -57,6 +63,7 @@ export function CrmPipeline({
   opportunities: OpportunityRow[];
   clients: { id: string; name: string }[];
   owners: { id: string; fullName: string }[];
+  currentUser: { id: string; isAdmin: boolean };
   canConvert: boolean;
   canDelete: boolean;
   showMoney: boolean;
@@ -71,6 +78,7 @@ export function CrmPipeline({
   const [converting, setConverting] = useState<OpportunityRow | null>(null);
   const [closing, setClosing] = useState<OpportunityRow | null>(null);
   const [editing, setEditing] = useState<OpportunityRow | null>(null);
+  const [addingTask, setAddingTask] = useState<OpportunityRow | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   /** Przesuniecie szansy na kolejny etap — optymistycznie, z cofnieciem przy odmowie. */
@@ -223,6 +231,36 @@ export function CrmPipeline({
                       </span>
                     </div>
 
+                    {/* Zadania szansy — lista na karcie klienta, tu licznik i szybkie dodanie.
+                        Zamknieta szansa bez zadan nie potrzebuje tej linii. */}
+                    {(o.openTasks > 0 || !isTerminalStage(stage)) && (
+                      <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+                        {o.openTasks > 0 ? (
+                          <Link
+                            href={`/crm/clients/${o.clientId}`}
+                            className={
+                              o.overdueTasks > 0
+                                ? "font-semibold text-crit hover:underline"
+                                : "text-muted hover:text-accent"
+                            }
+                          >
+                            {o.openTasks} {o.openTasks === 1 ? "zadanie" : "zadania"}
+                            {o.overdueTasks > 0 ? ` · ${o.overdueTasks} po terminie` : ""}
+                          </Link>
+                        ) : (
+                          <span className="text-muted">bez zadań</span>
+                        )}
+                        {!isTerminalStage(stage) && (
+                          <button
+                            onClick={() => setAddingTask(o)}
+                            className="shrink-0 rounded-full border border-dashed border-border px-2 py-0.5 text-[10px] text-muted hover:border-accent hover:text-accent"
+                          >
+                            + zadanie
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     {!isTerminalStage(stage) && (
                       <select
                         value={o.stage}
@@ -324,6 +362,27 @@ export function CrmPipeline({
           onClose={() => setEditing(null)}
           onCreated={() => {
             setEditing(null);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {addingTask && (
+        <CrmTaskDialog
+          context={{
+            clientId: addingTask.clientId,
+            clientName: addingTask.clientName,
+            clientOwnerId: addingTask.clientOwnerId,
+            opportunities: [
+              { id: addingTask.id, title: addingTask.title, ownerId: addingTask.ownerId },
+            ],
+          }}
+          defaultOpportunityId={addingTask.id}
+          users={owners}
+          currentUser={currentUser}
+          onClose={() => setAddingTask(null)}
+          onCreated={() => {
+            setAddingTask(null);
             router.refresh();
           }}
         />

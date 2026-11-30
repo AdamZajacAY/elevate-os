@@ -27,6 +27,10 @@ export type ClientRow = {
   contacts: number;
   projects: number;
   opportunities: number;
+  ownerName: string | null;
+  /** Otwarte zadania sprzedazowe klienta i ile z nich jest po terminie. */
+  openTasks: number;
+  overdueTasks: number;
 };
 
 /** Po ilu dniach ciszy klient trafia do przypomnienia o kontakcie (spec 05). */
@@ -40,7 +44,15 @@ const STATUS_TONE: Record<string, "good" | "accent" | "warn" | "crit" | "neutral
   UTRACONY: "crit",
 };
 
-export function ClientList({ clients }: { clients: ClientRow[] }) {
+export function ClientList({
+  clients,
+  owners,
+  currentUserId,
+}: {
+  clients: ClientRow[];
+  owners: { id: string; fullName: string }[];
+  currentUserId: string;
+}) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
@@ -105,15 +117,17 @@ export function ClientList({ clients }: { clients: ClientRow[] }) {
         <EmptyState title="Brak klientów w tym widoku" hint="Zmień filtry albo dodaj klienta." />
       ) : (
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-[820px] text-[13px]">
+          <table className="w-full min-w-[980px] text-[13px]">
             <thead>
               <tr className="border-b border-border bg-surface-2 text-left font-mono text-[10.5px] uppercase tracking-wider text-muted">
                 <th className="px-4 py-3">Klient</th>
                 <th className="px-4 py-3">Branża</th>
                 <th className="px-4 py-3">Segment</th>
                 <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Opiekun</th>
                 <th className="px-4 py-3 text-right">Projekty</th>
                 <th className="px-4 py-3 text-right">Szanse</th>
+                <th className="px-4 py-3 text-right">Zadania</th>
                 <th className="px-4 py-3">Ostatni kontakt</th>
               </tr>
             </thead>
@@ -143,11 +157,29 @@ export function ClientList({ clients }: { clients: ClientRow[] }) {
                         {labelOf(CLIENT_STATUS_LABEL, c.status)}
                       </Pill>
                     </td>
+                    <td className="px-4 py-3 text-ink-soft">{c.ownerName ?? "—"}</td>
                     <td className="px-4 py-3 text-right font-mono text-[12px] text-ink">
                       {c.projects}
                     </td>
                     <td className="px-4 py-3 text-right font-mono text-[12px] text-ink">
                       {c.opportunities}
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono text-[12px]">
+                      {c.openTasks === 0 ? (
+                        <span className="text-muted">—</span>
+                      ) : (
+                        <span className="text-ink">
+                          {c.openTasks}
+                          {c.overdueTasks > 0 && (
+                            <span
+                              title={`${c.overdueTasks} po terminie`}
+                              className="ml-1.5 rounded-full bg-crit px-1.5 py-px text-[10px] font-bold text-surface"
+                            >
+                              {c.overdueTasks} po terminie
+                            </span>
+                          )}
+                        </span>
+                      )}
                     </td>
                     <td
                       className={`px-4 py-3 font-mono text-[11.5px] ${
@@ -166,6 +198,8 @@ export function ClientList({ clients }: { clients: ClientRow[] }) {
 
       {dialogOpen && (
         <ClientDialog
+          owners={owners}
+          currentUserId={currentUserId}
           onClose={() => setDialogOpen(false)}
           onSaved={() => {
             setDialogOpen(false);

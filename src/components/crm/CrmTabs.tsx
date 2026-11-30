@@ -11,6 +11,7 @@ export function CrmTabs({
   clients,
   opportunities,
   owners,
+  currentUser,
   initialTab,
   canConvert,
   canDelete,
@@ -19,6 +20,7 @@ export function CrmTabs({
   clients: ClientRow[];
   opportunities: OpportunityRow[];
   owners: { id: string; fullName: string }[];
+  currentUser: { id: string; isAdmin: boolean };
   initialTab: Tab;
   canConvert: boolean;
   canDelete: boolean;
@@ -68,12 +70,13 @@ export function CrmTabs({
       </div>
 
       {tab === "klienci" ? (
-        <ClientList clients={clients} />
+        <ClientList clients={clients} owners={owners} currentUserId={currentUser.id} />
       ) : (
         <CrmPipeline
           opportunities={opportunities}
           clients={clients.map((c) => ({ id: c.id, name: c.name }))}
           owners={owners}
+          currentUser={currentUser}
           canConvert={canConvert}
           canDelete={canDelete}
           showMoney={showMoney}

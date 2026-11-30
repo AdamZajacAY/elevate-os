@@ -78,6 +78,7 @@ export async function exportUserData(userId: string) {
     objectives,
     checkIns,
     kpiEntries,
+    collaborations,
   ] = await Promise.all([
       prisma.task.findMany({
         where: { assigneeId: userId },
@@ -120,6 +121,11 @@ export async function exportUserData(userId: string) {
         where: { authorId: userId },
         select: { date: true, value: true, note: true, createdAt: true },
       }),
+      // Zadania, przy ktorych osoba wspolpracuje (poza tymi, za ktore odpowiada).
+      prisma.taskCollaborator.findMany({
+        where: { userId },
+        select: { createdAt: true, task: { select: { code: true, title: true, status: true } } },
+      }),
     ]);
 
   return {
@@ -136,6 +142,7 @@ export async function exportUserData(userId: string) {
     celeOkr: objectives,
     checkInyOkr: checkIns,
     wpisyKpi: kpiEntries,
+    wspolpracaPrzyZadaniach: collaborations,
   };
 }
 
@@ -167,6 +174,18 @@ export async function exportClientData(clientId: string) {
       },
       meetingNotes: {
         select: { title: true, meetingDate: true, content: true, attendees: true },
+      },
+      // Zadania sprzedazowe — opis i komentarze bywaja notatka z rozmowy z klientem.
+      tasks: {
+        select: {
+          code: true,
+          title: true,
+          description: true,
+          status: true,
+          dueDate: true,
+          createdAt: true,
+          comments: { select: { body: true, createdAt: true } },
+        },
       },
     },
   });
@@ -278,6 +297,14 @@ export async function anonymizeClient(clientId: string): Promise<{ contacts: num
     await tx.meetingNote.updateMany({
       where: { clientId },
       data: { attendees: null, content: null },
+    });
+
+    // Zadania sprzedazowe tak samo jak notatki: tytul zostaje (historia pracy),
+    // opis i komentarze — czesto streszczenie rozmowy z osoba z firmy — znikaja.
+    await tx.task.updateMany({ where: { clientId }, data: { description: null } });
+    await tx.comment.updateMany({
+      where: { task: { clientId } },
+      data: { body: "[treść usunięta — anonimizacja klienta]", mentions: null },
     });
 
     return { contacts: contacts.length };

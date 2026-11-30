@@ -18,58 +18,61 @@ datasource db {
 
 /// Konto uzytkownika + profil czlonka zespolu (rola, FTE, stawka godzinowa).
 model User {
-  id           String    @id @default(cuid())
-  email        String    @unique
+  id           String  @id @default(cuid())
+  email        String  @unique
   fullName     String
   passwordHash String?
   /// ADMIN | PARTNER | CONSULTANT — patrz src/lib/domain.ts
-  role         String    @default("CONSULTANT")
-  isActive     Boolean   @default(true)
+  role         String  @default("CONSULTANT")
+  isActive     Boolean @default(true)
 
   // ── profil zespolowy (encja "zespol" ze spec) ──
-  position     String?
+  position   String?
   /// Etat: 1.0 = pelny wymiar
-  fte          Float     @default(1.0)
+  fte        Float   @default(1.0)
   /// Wewnetrzna stawka kosztowa PLN/h — pole finansowe, redagowane wg roli
-  hourlyRate   Float?
+  hourlyRate Float?
 
   // ── personalizacja (Panel Usprawnien, spec 06) ──
   /// light | dark | system
-  theme        String    @default("system")
+  theme       String @default("system")
   /// sciezka widoku startowego po zalogowaniu
-  defaultView  String    @default("/dashboard")
+  defaultView String @default("/dashboard")
   /// prog dni, po ktorym powiadomienie o terminie staje sie pilne
-  urgentDays   Int       @default(3)
+  urgentDays  Int    @default(3)
 
   /// Sekret subskrypcji kalendarza — aplikacja kalendarza nie ma ciasteczka sesji,
   /// wiec feed autoryzuje sie tokenem w adresie. Odwolywalny przez wygenerowanie nowego.
-  calendarToken String?  @unique
+  calendarToken String? @unique
 
   /// Znacznik anonimizacji (RODO art. 17). Konto z historia pracy nie jest kasowane —
   /// dane osobowe sa zastepowane, a wpisy czasu i autorstwo zostaja dla rozliczen.
   anonymizedAt DateTime?
 
-  lastLoginAt  DateTime?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  lastLoginAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
-  ownedProjects   Project[]           @relation("ProjectOwner")
-  projectRoles    ProjectMember[]
-  tasks           Task[]              @relation("TaskAssignee")
-  timeLogs        TimeLog[]
-  riskOwnerships  Risk[]              @relation("RiskOwner")
-  comments        Comment[]
-  notifications   Notification[]
-  meetingNotes    MeetingNote[]
-  statusReports   StatusReport[]
-  improvements    Improvement[]
-  auditLogs       AuditLog[]
-  expertProfile   ExternalExpert?
-  googleCalendar  GoogleCalendarLink?
-  opportunities   Opportunity[]       @relation("OpportunityOwner")
-  ownedObjectives Objective[]         @relation("ObjectiveOwner")
-  kpiEntries      KpiEntry[]
-  krCheckIns      KeyResultCheckIn[]
+  ownedProjects      Project[]           @relation("ProjectOwner")
+  projectRoles       ProjectMember[]
+  tasks              Task[]              @relation("TaskAssignee")
+  timeLogs           TimeLog[]
+  riskOwnerships     Risk[]              @relation("RiskOwner")
+  comments           Comment[]
+  notifications      Notification[]
+  meetingNotes       MeetingNote[]
+  statusReports      StatusReport[]
+  improvements       Improvement[]
+  auditLogs          AuditLog[]
+  expertProfile      ExternalExpert?
+  googleCalendar     GoogleCalendarLink?
+  opportunities      Opportunity[]       @relation("OpportunityOwner")
+  ownedObjectives    Objective[]         @relation("ObjectiveOwner")
+  ownedClients       Client[]            @relation("ClientOwner")
+  createdTasks       Task[]              @relation("TaskCreator")
+  taskCollaborations TaskCollaborator[]
+  kpiEntries         KpiEntry[]
+  krCheckIns         KeyResultCheckIn[]
 
   @@index([role, isActive])
   @@map("uzytkownicy")
@@ -81,13 +84,13 @@ model User {
 /// API nie selektuje pol `accessToken`/`refreshToken`; do interfejsu ida wylacznie
 /// metadane polaczenia (kiedy, ile wydarzen, jaki kalendarz).
 model GoogleCalendarLink {
-  id           String   @id @default(cuid())
-  userId       String   @unique
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id     String @id @default(cuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   /// Konto Google, ktore wyrazilo zgode — pokazywane uzytkownikowi, zeby wiedzial,
   /// z ktora skrzynka spial narzedzie.
-  googleEmail  String
+  googleEmail String
 
   accessToken  String
   /// Google oddaje refresh token tylko przy pierwszej zgodzie (access_type=offline
@@ -98,14 +101,14 @@ model GoogleCalendarLink {
 
   /// Osobny kalendarz "ELEVATE OS" zakladany w koncie uzytkownika — nie mieszamy
   /// wydarzen projektowych z jego kalendarzem glownym.
-  calendarId   String?
+  calendarId String?
 
   lastSyncAt    DateTime?
-  lastSyncCount Int      @default(0)
+  lastSyncCount Int       @default(0)
   lastSyncError String?
 
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@map("integracje_google_kalendarz")
 }
@@ -144,54 +147,60 @@ model AuditLog {
 // ═══════════════════════════════════════════════════════════════════════════
 
 model Client {
-  id          String   @id @default(cuid())
-  name        String
-  industry    String?
+  id            String    @id @default(cuid())
+  name          String
+  industry      String?
   /// STRATEGICZNY | KLUCZOWY | STANDARDOWY | JEDNORAZOWY
-  segment     String   @default("STANDARDOWY")
+  segment       String    @default("STANDARDOWY")
   /// PROSPEKT | AKTYWNY | STALY | NIEAKTYWNY | UTRACONY
-  status      String   @default("PROSPEKT")
-  nip         String?
-  krs         String?
-  regon       String?
-  address     String?
-  city        String?
-  website     String?
-  notes       String?
+  status        String    @default("PROSPEKT")
+  nip           String?
+  krs           String?
+  regon         String?
+  address       String?
+  city          String?
+  website       String?
+  notes         String?
   /// Data ostatniego kontaktu — zasila przypomnienie o milczeniu (spec 05)
   lastContactAt DateTime?
+  /// Opiekun klienta — domyslny wykonawca zadan zakladanych na karcie klienta.
+  /// Null = brak opiekuna; wtedy zadanie trafia do osoby, ktora je zaklada.
+  ownerId       String?
+  owner         User?     @relation("ClientOwner", fields: [ownerId], references: [id], onDelete: SetNull)
 
   /// Do kiedy wolno przetwarzac dane tego klienta (RODO art. 5 ust. 1 lit. e).
   /// Wyliczane przy zamknieciu ostatniego projektu; null = okres jeszcze nie ruszyl.
   retentionUntil DateTime?
   anonymizedAt   DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   contacts      ClientContact[]
   opportunities Opportunity[]
   projects      Project[]
   meetingNotes  MeetingNote[]
+  tasks         Task[]
 
   @@index([status])
+  @@index([ownerId])
   @@map("klienci")
 }
 
 model ClientContact {
-  id        String   @id @default(cuid())
-  clientId  String
-  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  fullName  String
-  position  String?
-  email     String?
-  phone     String?
+  id            String    @id @default(cuid())
+  clientId      String
+  client        Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  fullName      String
+  position      String?
+  email         String?
+  phone         String?
   /// DECYDENT | WPLYWOWY | OPERACYJNY | KONTAKT_TECHNICZNY
-  decisionLevel String @default("OPERACYJNY")
-  isPrimary Boolean  @default(false)
-  notes     String?
-  anonymizedAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  decisionLevel String    @default("OPERACYJNY")
+  isPrimary     Boolean   @default(false)
+  notes         String?
+  anonymizedAt  DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
   @@index([clientId])
   @@map("kontakty_klienta")
@@ -199,46 +208,48 @@ model ClientContact {
 
 /// Szansa sprzedazowa — pipeline uporzadkowany wg metody Elevate (spec 05).
 model Opportunity {
-  id          String   @id @default(cuid())
-  clientId    String
-  client      Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  title       String
+  id                String    @id @default(cuid())
+  clientId          String
+  client            Client    @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  title             String
   /// LEAD_OFERTA | EXPLORE | ENGINEER_EXECUTE | ELEVATE_OPIEKA
-  stage       String   @default("LEAD_OFERTA")
+  stage             String    @default("LEAD_OFERTA")
   /// OPEN | WON | LOST
-  status      String   @default("OPEN")
+  status            String    @default("OPEN")
   /// Typ uslugi — slownik konfiguracyjny
-  serviceType String?
+  serviceType       String?
   /// Pole finansowe — redagowane wg roli
-  value       Float?
-  probability Int      @default(30)
+  value             Float?
+  probability       Int       @default(30)
   expectedCloseDate DateTime?
-  ownerId     String?
-  owner       User?    @relation("OpportunityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  ownerId           String?
+  owner             User?     @relation("OpportunityOwner", fields: [ownerId], references: [id], onDelete: SetNull)
 
   /// Kanal pozyskania leada — slownik LEAD_SOURCES w src/lib/domain.ts.
   /// Null = nieokreslony (szanse sprzed wprowadzenia pola).
-  source      String?
+  source   String?
   /// Kiedy lead faktycznie przyszedl. Osobno od `createdAt`, bo szanse bywaja
   /// wpisywane z opoznieniem albo przenoszone z arkusza — cykl sprzedazy liczony
   /// od daty wpisu bylby krotszy, niz byl naprawde. Null = liczy sie `createdAt`.
-  leadDate    DateTime?
+  leadDate DateTime?
 
   /// Czynniki decyzji klienta — kody ze slownikow WIN_FACTORS / LOSS_FACTORS
   /// w src/lib/domain.ts. Zbierane przy zamknieciu szansy, zeby dalo sie
   /// odpowiedziec liczbami na pytanie, co domyka oferty, a co je przewraca.
-  winFactors  String[] @default([])
-  lossFactors String[] @default([])
+  winFactors   String[]  @default([])
+  lossFactors  String[]  @default([])
   /// Komentarz do decyzji — uzupelnia czynniki, nie zastepuje ich.
   decisionNote String?
-  closedAt    DateTime?
+  closedAt     DateTime?
 
-  lostReason  String?
+  lostReason         String?
   /// Projekt powstaly z konwersji tej szansy (spec 05)
-  convertedProjectId String? @unique
-  notes       String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  convertedProjectId String?  @unique
+  notes              String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tasks Task[]
 
   @@index([stage, status])
   @@index([clientId])
@@ -250,21 +261,21 @@ model Opportunity {
 // ═══════════════════════════════════════════════════════════════════════════
 
 model Project {
-  id          String   @id @default(cuid())
-  code        String   @unique
+  id          String    @id @default(cuid())
+  code        String    @unique
   name        String
   clientId    String
-  client      Client   @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  client      Client    @relation(fields: [clientId], references: [id], onDelete: Restrict)
   /// Typ uslugi — slownik konfiguracyjny (etykiety_konfiguracji)
   serviceType String
   ownerId     String?
-  owner       User?    @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  owner       User?     @relation("ProjectOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   /// EXPLORE | ENGINEER | EXECUTE | ELEVATE
-  phase       String   @default("EXPLORE")
+  phase       String    @default("EXPLORE")
   /// GREEN | AMBER | RED — liczony automatycznie z terminowosci i ryzyk (spec 03)
-  ragStatus   String   @default("GREEN")
+  ragStatus   String    @default("GREEN")
   /// PLANNED | ACTIVE | ON_HOLD | CLOSED
-  status      String   @default("ACTIVE")
+  status      String    @default("ACTIVE")
   description String?
   startDate   DateTime?
   endDate     DateTime?
@@ -280,19 +291,19 @@ model Project {
 
   // ── rozliczenie cykliczne (projekty abonamentowe) ──
   /// JEDNORAZOWY | ABONAMENT
-  billingModel  String   @default("JEDNORAZOWY")
+  billingModel     String    @default("JEDNORAZOWY")
   /// MIESIECZNY | KWARTALNY | POLROCZNY | ROCZNY — tylko dla abonamentu
-  billingPeriod String?
+  billingPeriod    String?
   /// Kwota za jeden okres rozliczeniowy. Pole finansowe.
-  recurringAmount Float?
+  recurringAmount  Float?
   billingStartDate DateTime?
   /// null przy abonamencie = czas nieokreslony, do wypowiedzenia
   billingEndDate   DateTime?
   /// Okres wypowiedzenia w dniach — istotny przy abonamencie bezterminowym
   noticePeriodDays Int?
 
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   stages        ProjectStage[]
   members       ProjectMember[]
@@ -325,12 +336,12 @@ model ProjectMember {
   user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   /// Rola w projekcie: LIDER | KONSULTANT | WSPARCIE | OBSERWATOR
-  role      String  @default("KONSULTANT")
+  role       String @default("KONSULTANT")
   /// Planowany udzial w projekcie, ulamek etatu (0.25 = cwierc czasu osoby)
   allocation Float?
 
-  joinedAt  DateTime  @default(now())
-  leftAt    DateTime?
+  joinedAt DateTime  @default(now())
+  leftAt   DateTime?
 
   @@unique([projectId, userId])
   @@index([userId])
@@ -358,58 +369,88 @@ model ProjectStage {
   @@map("harmonogram")
 }
 
+/// Zadanie ma dokladnie jeden kontekst: projekt ALBO klienta z CRM (opcjonalnie
+/// zawezonego do szansy). Pilnuje tego ograniczenie CHECK w migracji 5 — Prisma
+/// nie umie go wyrazic w schemacie.
 model Task {
-  id          String   @id @default(cuid())
-  code        String   @unique
-  projectId   String
-  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  stageId     String?
-  stage       ProjectStage? @relation(fields: [stageId], references: [id], onDelete: SetNull)
-  title       String
-  description String?
+  id             String          @id @default(cuid())
+  code           String          @unique
+  projectId      String?
+  project        Project?        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Zadanie sprzedazowe z CRM — klient zawsze ustawiony, takze przy zadaniu szansy,
+  /// zeby karta klienta zbierala wszystkie swoje zadania jednym zapytaniem.
+  clientId       String?
+  client         Client?         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  /// Szansa zostaje odpieta przy usunieciu — zadanie zostaje przy kliencie.
+  opportunityId  String?
+  opportunity    Opportunity?    @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  /// Kto zalozyl zadanie. Null dla zadan sprzed migracji 5.
+  createdById    String?
+  createdBy      User?           @relation("TaskCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  stageId        String?
+  stage          ProjectStage?   @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  title          String
+  description    String?
   /// TODO | IN_PROGRESS | REVIEW | BLOCKED | DONE
-  status      String   @default("TODO")
+  status         String          @default("TODO")
   /// LOW | MEDIUM | HIGH | CRITICAL
-  priority    String   @default("MEDIUM")
-  assigneeId  String?
-  assignee    User?    @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  priority       String          @default("MEDIUM")
+  assigneeId     String?
+  assignee       User?           @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   /// Zadanie moze byc przypisane do eksperta zewnetrznego zamiast konsultanta
-  expertId    String?
-  expert      ExternalExpert? @relation(fields: [expertId], references: [id], onDelete: SetNull)
+  expertId       String?
+  expert         ExternalExpert? @relation(fields: [expertId], references: [id], onDelete: SetNull)
   estimatedHours Float?
   /// Suma godzin z TimeLog — utrzymywana przy zapisie wpisu czasu
-  actualHours    Float  @default(0)
-  dueDate     DateTime?
-  completedAt DateTime?
-  position    Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  actualHours    Float           @default(0)
+  dueDate        DateTime?
+  completedAt    DateTime?
+  position       Int             @default(0)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
-  comments Comment[]
-  timeLogs TimeLog[]
+  comments         Comment[]
+  timeLogs         TimeLog[]
   meetingNoteItems MeetingNoteItem[]
+  collaborators    TaskCollaborator[]
 
   @@index([projectId, status])
+  @@index([clientId, status])
+  @@index([opportunityId])
   @@index([assigneeId, status])
   @@index([dueDate])
   @@map("zadania")
 }
 
-/// Zarejestrowana godzina pracy — jedyne zrodlo kosztu rzeczywistego (spec 02/04).
-model TimeLog {
-  id        String   @id @default(cuid())
-  taskId    String?
-  task      Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
-  projectId String
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+/// Wspolpracownik zadania — widzi je w "Moich zadaniach", komentuje i zmienia status,
+/// ale wykonawca (odpowiedzialny) jest jeden: `Task.assigneeId`.
+model TaskCollaborator {
+  taskId    String
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  hours     Float
-  workDate  DateTime
-  note      String?
+  createdAt DateTime @default(now())
+
+  @@id([taskId, userId])
+  @@index([userId])
+  @@map("wspolpracownicy_zadan")
+}
+
+/// Zarejestrowana godzina pracy — jedyne zrodlo kosztu rzeczywistego (spec 02/04).
+model TimeLog {
+  id           String   @id @default(cuid())
+  taskId       String?
+  task         Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  projectId    String
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hours        Float
+  workDate     DateTime
+  note         String?
   /// Stawka zamrozona w chwili zapisu — historyczna rentownosc nie zmienia sie po podwyzce
   rateSnapshot Float?
-  createdAt DateTime @default(now())
+  createdAt    DateTime @default(now())
 
   @@index([projectId, workDate])
   @@index([userId, workDate])
@@ -436,30 +477,30 @@ model ChecklistTemplate {
 }
 
 model ChecklistTemplateItem {
-  id         String   @id @default(cuid())
+  id         String            @id @default(cuid())
   templateId String
   template   ChecklistTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
   label      String
   /// Faza Elevate, w ktorej pozycja ma zostac odhaczona
-  phase      String   @default("EXPLORE")
-  position   Int      @default(0)
+  phase      String            @default("EXPLORE")
+  position   Int               @default(0)
 
   @@index([templateId])
   @@map("pozycje_szablonu_checklisty")
 }
 
 model ProjectChecklistItem {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   projectId String
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project   Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   label     String
-  phase     String   @default("EXPLORE")
-  isDone    Boolean  @default(false)
+  phase     String    @default("EXPLORE")
+  isDone    Boolean   @default(false)
   doneAt    DateTime?
   doneById  String?
-  position  Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  position  Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
   @@index([projectId, phase])
   @@map("checklisty_projektow")
@@ -471,24 +512,24 @@ model ProjectChecklistItem {
 
 /// Biblioteka podwykonawcow — niezalezna od projektow (spec 03).
 model ExternalExpert {
-  id         String   @id @default(cuid())
-  fullName   String
-  specialty  String
-  company    String?
-  email      String?
-  phone      String?
+  id           String   @id @default(cuid())
+  fullName     String
+  specialty    String
+  company      String?
+  email        String?
+  phone        String?
   /// Pole finansowe — redagowane wg roli
-  hourlyRate Float?
+  hourlyRate   Float?
   /// DOSTEPNY | OGRANICZONA | NIEDOSTEPNY
-  availability String @default("DOSTEPNY")
-  rating     Int?
-  notes      String?
-  isActive   Boolean  @default(true)
+  availability String   @default("DOSTEPNY")
+  rating       Int?
+  notes        String?
+  isActive     Boolean  @default(true)
   /// Opcjonalne konto w systemie — ekspert widzi wtedy wylacznie swoje zadania
-  userId     String?  @unique
-  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  userId       String?  @unique
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   assignments ProjectExpert[]
   tasks       Task[]
@@ -497,17 +538,17 @@ model ExternalExpert {
 }
 
 model ProjectExpert {
-  id        String   @id @default(cuid())
-  projectId String
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  expertId  String
-  expert    ExternalExpert @relation(fields: [expertId], references: [id], onDelete: Cascade)
-  scope     String
+  id            String         @id @default(cuid())
+  projectId     String
+  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  expertId      String
+  expert        ExternalExpert @relation(fields: [expertId], references: [id], onDelete: Cascade)
+  scope         String
   /// Pole finansowe — koszt podwykonawcy wchodzi do rentownosci projektu
   contractValue Float?
-  startDate DateTime?
-  endDate   DateTime?
-  createdAt DateTime @default(now())
+  startDate     DateTime?
+  endDate       DateTime?
+  createdAt     DateTime       @default(now())
 
   @@unique([projectId, expertId])
   @@map("przypisania_ekspertow")
@@ -518,40 +559,40 @@ model ProjectExpert {
 // ═══════════════════════════════════════════════════════════════════════════
 
 model Risk {
-  id         String   @id @default(cuid())
-  projectId  String
-  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  title      String
+  id          String    @id @default(cuid())
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title       String
   /// RYZYKO | PROBLEM
-  kind       String   @default("RYZYKO")
+  kind        String    @default("RYZYKO")
   description String?
   /// NISKI | SREDNI | WYSOKI
-  impact     String   @default("SREDNI")
-  probability String  @default("SREDNI")
-  mitigation String?
-  ownerId    String?
-  owner      User?    @relation("RiskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  impact      String    @default("SREDNI")
+  probability String    @default("SREDNI")
+  mitigation  String?
+  ownerId     String?
+  owner       User?     @relation("RiskOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   /// OPEN | MITIGATED | CLOSED
-  status     String   @default("OPEN")
-  dueDate    DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  status      String    @default("OPEN")
+  dueDate     DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@index([projectId, status])
   @@map("ryzyka_i_problemy")
 }
 
 model Milestone {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   projectId   String
-  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
   name        String
   description String?
-  phase       String   @default("EXPLORE")
+  phase       String    @default("EXPLORE")
   dueDate     DateTime
   completedAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   @@index([projectId, dueDate])
   @@map("kamienie_milowe")
@@ -578,19 +619,19 @@ model StatusReport {
 // ═══════════════════════════════════════════════════════════════════════════
 
 model MeetingNote {
-  id        String   @id @default(cuid())
-  title     String
+  id          String   @id @default(cuid())
+  title       String
   meetingDate DateTime
-  projectId String?
-  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  clientId  String?
-  client    Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
-  content   String?
-  attendees String?
-  authorId  String?
-  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  projectId   String?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  clientId    String?
+  client      Client?  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  content     String?
+  attendees   String?
+  authorId    String?
+  author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   items MeetingNoteItem[]
 
@@ -601,14 +642,14 @@ model MeetingNote {
 
 /// Punkt notatki — konwertowalny jednym kliknieciem na zadanie (spec 03).
 model MeetingNoteItem {
-  id       String   @id @default(cuid())
+  id       String      @id @default(cuid())
   noteId   String
   note     MeetingNote @relation(fields: [noteId], references: [id], onDelete: Cascade)
   content  String
-  position Int      @default(0)
+  position Int         @default(0)
   /// Zadanie powstale z konwersji tego punktu
   taskId   String?
-  task     Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  task     Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
 
   @@index([noteId])
   @@map("punkty_notatki")
@@ -631,16 +672,16 @@ model Comment {
 }
 
 model Notification {
-  id        String   @id @default(cuid())
+  id        String    @id @default(cuid())
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// TERMIN | OPOZNIENIE | WZMIANKA | KAMIEN_MILOWY | FOLLOW_UP
   kind      String
   title     String
   body      String?
   link      String?
   readAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([userId, readAt])
   @@map("powiadomienia")
@@ -687,19 +728,19 @@ model Improvement {
 /// odpowiedzi w terminie). Kazde zadanie dostepu, przenoszenia albo usuniecia
 /// zostawia slad: kto, czego dotyczylo, kiedy zrealizowano.
 model GdprRequest {
-  id          String   @id @default(cuid())
+  id            String   @id @default(cuid())
   /// EXPORT | ERASURE
-  kind        String
+  kind          String
   /// USER | CLIENT | CONTACT
-  subjectType String
-  subjectId   String
+  subjectType   String
+  subjectId     String
   /// Nazwa podmiotu w chwili zadania — po anonimizacji nie da sie jej odtworzyc
-  subjectLabel String
+  subjectLabel  String
   requestedById String?
   /// PENDING | COMPLETED | REJECTED
-  status      String   @default("COMPLETED")
-  note        String?
-  createdAt   DateTime @default(now())
+  status        String   @default("COMPLETED")
+  note          String?
+  createdAt     DateTime @default(now())
 
   @@index([subjectType, subjectId])
   @@index([createdAt])
@@ -715,20 +756,20 @@ model GdprRequest {
 /// czasu) albo, dla wskaznika recznego, z wpisow w `KpiEntry`. Zapamietana
 /// wartosc rozjechalaby sie z danymi przy pierwszej edycji szansy.
 model KpiDefinition {
-  id          String   @id @default(cuid())
-  name        String
-  description String?
+  id            String  @id @default(cuid())
+  name          String
+  description   String?
   /// Klucz z katalogu METRICS (src/lib/kpi.ts) albo MANUAL
-  metric      String
+  metric        String
   /// SPRZEDAZ | KLIENCI | FINANSE | ZESPOL — sekcja na pulpicie
-  category    String
+  category      String
   /// MONTH | QUARTER | YEAR | LAST_30 | LAST_90 | LAST_365 | ALL
-  period      String   @default("MONTH")
-  target      Float?
+  period        String  @default("MONTH")
+  target        Float?
   /// UP = im wiecej, tym lepiej · DOWN = im mniej, tym lepiej (np. cykl sprzedazy)
-  direction   String   @default("UP")
+  direction     String  @default("UP")
   /// Prog ostrzezenia w % celu — ponizej niego wskaznik jest czerwony
-  warnThreshold Int    @default(80)
+  warnThreshold Int     @default(80)
 
   // ── filtry szans (tylko wskazniki sprzedazowe) ──
   filterSource      String?
@@ -741,10 +782,10 @@ model KpiDefinition {
   /// SUM | AVG | LAST — jak wpisy z okresu skladaja sie w jedna wartosc
   aggregation String?
 
-  position    Int      @default(0)
-  isVisible   Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  position  Int      @default(0)
+  isVisible Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   entries KpiEntry[]
 
@@ -755,15 +796,15 @@ model KpiDefinition {
 /// Wartosc wskaznika recznego — to, czego system nie wie sam (NPS, koszt
 /// marketingu, liczba publikacji).
 model KpiEntry {
-  id        String   @id @default(cuid())
+  id        String        @id @default(cuid())
   kpiId     String
   kpi       KpiDefinition @relation(fields: [kpiId], references: [id], onDelete: Cascade)
   date      DateTime
   value     Float
   note      String?
   authorId  String?
-  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  createdAt DateTime @default(now())
+  author    User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt DateTime      @default(now())
 
   @@index([kpiId, date])
   @@map("wpisy_kpi")
@@ -795,30 +836,30 @@ model Objective {
 /// Reczny aktualizuje sie check-inem; "z danych" liczy sie z tego samego
 /// katalogu co pulpit KPI, w granicach okresu celu.
 model KeyResult {
-  id          String   @id @default(cuid())
-  objectiveId String
-  objective   Objective @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
-  title       String
+  id                String    @id @default(cuid())
+  objectiveId       String
+  objective         Objective @relation(fields: [objectiveId], references: [id], onDelete: Cascade)
+  title             String
   /// MANUAL | METRIC
-  kind        String   @default("MANUAL")
+  kind              String    @default("MANUAL")
   /// Klucz z katalogu METRICS — tylko dla kind = METRIC
-  metric      String?
+  metric            String?
   filterSource      String?
   filterServiceType String?
   filterOwnerId     String?
   /// Jednostka wyswietlania; dla METRIC wynika z katalogu
-  unit        String   @default("COUNT")
-  startValue  Float    @default(0)
-  targetValue Float
+  unit              String    @default("COUNT")
+  startValue        Float     @default(0)
+  targetValue       Float
   /// Wartosc biezaca rezultatu recznego. Dla METRIC zapisywana dopiero przy
   /// zamknieciu celu — zamrozony wynik, zeby zamkniety kwartal nie zmienial sie
   /// razem z danymi, ktore przyszly pozniej.
-  currentValue Float?
+  currentValue      Float?
   /// Waga w postepie celu (domyslnie wszystkie rowne)
-  weight      Float    @default(1)
-  position    Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  weight            Float     @default(1)
+  position          Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   checkIns KeyResultCheckIn[]
 
@@ -829,7 +870,7 @@ model KeyResult {
 /// Check-in rezultatu — wartosc w danym momencie, ocena pewnosci i komentarz.
 /// Historia check-inow pokazuje, jak cel dojrzewal, a nie tylko gdzie skonczyl.
 model KeyResultCheckIn {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   keyResultId String
   keyResult   KeyResult @relation(fields: [keyResultId], references: [id], onDelete: Cascade)
   value       Float?
@@ -837,8 +878,8 @@ model KeyResultCheckIn {
   confidence  String
   note        String?
   authorId    String?
-  author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  createdAt   DateTime @default(now())
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  createdAt   DateTime  @default(now())
 
   @@index([keyResultId, createdAt])
   @@map("aktualizacje_kr")

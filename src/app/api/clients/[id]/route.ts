@@ -4,6 +4,7 @@ import { clientUpdateSchema } from "@/server/validators/schemas";
 import { redactMany } from "@/lib/redact";
 import { isAdmin } from "@/lib/rbac";
 import { audit } from "@/server/services/audit";
+import { activeUserIds } from "@/server/services/tasks";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -52,6 +53,15 @@ export const PATCH = withAuth<Ctx>("crm", async (user, req, ctx) => {
       where: { nip: data.nip, id: { not: id } },
     });
     if (duplicate) return fail(409, `Klient o tym NIP już istnieje: ${duplicate.name}`);
+  }
+  // Sprawdzamy tylko zmiane opiekuna — klient z opiekunem, ktory odszedl, musi dac
+  // sie edytowac bez wymuszania od razu nowego opiekuna.
+  if (data.ownerId) {
+    const current = await prisma.client.findUnique({ where: { id }, select: { ownerId: true } });
+    if (!current) return fail(404, "Klient nie istnieje");
+    if (data.ownerId !== current.ownerId && !(await activeUserIds([data.ownerId])).has(data.ownerId)) {
+      return fail(422, "Opiekun musi być aktywnym użytkownikiem");
+    }
   }
 
   const client = await prisma.client.update({

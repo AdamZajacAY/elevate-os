@@ -57,7 +57,6 @@ export async function notifyMentions(params: {
   taskId: string;
   taskCode: string;
   taskTitle: string;
-  projectId: string;
   excerpt: string;
 }): Promise<number> {
   const targets = [...new Set(params.mentionedIds)].filter((id) => id !== params.authorId);

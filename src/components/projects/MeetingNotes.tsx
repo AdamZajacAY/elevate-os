@@ -38,12 +38,18 @@ export function MeetingNotes({
   clientId,
   teamMembers,
   projects,
+  crmAssigneeIds,
 }: {
   notes: Note[];
   projectId?: string;
   clientId?: string;
   teamMembers: { id: string; fullName: string }[];
   projects?: { id: string; code: string; name: string }[];
+  /**
+   * Notatka klienta: kogo wolno wskazac przy zadaniu sprzedazowym (siebie albo
+   * opiekuna). `undefined` = kazdego — Administrator.
+   */
+  crmAssigneeIds?: string[];
 }) {
   const router = useRouter();
   const [newOpen, setNewOpen] = useState(false);
@@ -159,6 +165,7 @@ export function MeetingNotes({
           teamMembers={teamMembers}
           projects={projects}
           needsProject={!projectId}
+          crmAssigneeIds={crmAssigneeIds}
           onClose={() => setConverting(null)}
           onConverted={() => {
             setConverting(null);
@@ -293,6 +300,7 @@ function ConvertItemDialog({
   teamMembers,
   projects,
   needsProject,
+  crmAssigneeIds,
   onClose,
   onConverted,
 }: {
@@ -300,11 +308,17 @@ function ConvertItemDialog({
   teamMembers: { id: string; fullName: string }[];
   projects?: { id: string; code: string; name: string }[];
   needsProject: boolean;
+  crmAssigneeIds?: string[];
   onClose: () => void;
   onConverted: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Notatka klienta: pusty wybor = zadanie sprzedazowe na karcie klienta.
+  const [target, setTarget] = useState("");
+  const toCrm = needsProject && target === "";
+  const assigneeOptions =
+    toCrm && crmAssigneeIds ? teamMembers.filter((m) => crmAssigneeIds.includes(m.id)) : teamMembers;
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -338,18 +352,25 @@ function ConvertItemDialog({
       </div>
 
       <form onSubmit={onSubmit} className="mt-5 space-y-4">
-        {needsProject && projects && (
+        {needsProject && (
           <label className="block">
-            <span className={dialogLabel}>Projekt</span>
-            <select name="projectId" required className={dialogField} defaultValue="">
-              <option value="" disabled>
-                Wybierz projekt…
-              </option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.code} · {p.name}
-                </option>
-              ))}
+            <span className={dialogLabel}>Gdzie trafi zadanie</span>
+            <select
+              name="projectId"
+              className={dialogField}
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+            >
+              <option value="">Zadanie sprzedażowe u tego klienta (CRM)</option>
+              {(projects ?? []).length > 0 && (
+                <optgroup label="Projekt">
+                  {(projects ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.code} · {p.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
           </label>
         )}
@@ -357,9 +378,9 @@ function ConvertItemDialog({
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="block">
             <span className={dialogLabel}>Osoba odpowiedzialna</span>
-            <select name="assigneeId" className={dialogField} defaultValue="">
-              <option value="">nieprzypisane</option>
-              {teamMembers.map((m) => (
+            <select key={toCrm ? "crm" : "projekt"} name="assigneeId" className={dialogField} defaultValue="">
+              <option value="">{toCrm ? "automatycznie — opiekun klienta albo Ty" : "nieprzypisane"}</option>
+              {assigneeOptions.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.fullName}
                 </option>

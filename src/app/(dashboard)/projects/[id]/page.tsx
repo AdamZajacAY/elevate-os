@@ -25,6 +25,8 @@ import {
   labelOf,
 } from "@/lib/domain";
 import { formatMoney, formatDate, formatHours } from "@/lib/format";
+import { isOverdue } from "@/lib/tasks";
+import { OverdueBadge, OVERDUE_ROW } from "@/components/tasks/Overdue";
 
 export const dynamic = "force-dynamic";
 
@@ -241,7 +243,9 @@ export default async function ProjectDetailPage({
                 {project.tasks.slice(0, 12).map((task) => (
                   <li
                     key={task.id}
-                    className="flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-surface-2"
+                    className={`flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-surface-2 ${
+                      isOverdue(task.dueDate, task.status) ? OVERDUE_ROW : ""
+                    }`}
                   >
                     <span className="font-mono text-[10.5px] text-muted">{task.code}</span>
                     <Link
@@ -256,9 +260,13 @@ export default async function ProjectDetailPage({
                     <Pill tone={priorityTone(task.priority)}>
                       {labelOf(PRIORITY_LABEL, task.priority)}
                     </Pill>
-                    <span className="w-[92px] shrink-0 text-right font-mono text-[10.5px] text-muted">
-                      {labelOf(TASK_STATUS_LABEL, task.status)}
-                    </span>
+                    {isOverdue(task.dueDate, task.status) ? (
+                      <OverdueBadge dueDate={task.dueDate} />
+                    ) : (
+                      <span className="w-[92px] shrink-0 text-right font-mono text-[10.5px] text-muted">
+                        {labelOf(TASK_STATUS_LABEL, task.status)}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

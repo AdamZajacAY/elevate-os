@@ -191,14 +191,31 @@ const taskFields = {
   dueDate: optionalDate,
 };
 
-export const taskCreateSchema = z.object({
-  ...taskFields,
-  projectId: z.string().min(1, "Zadanie musi nalezec do projektu"),
-  status: taskFields.status.default("TODO"),
-  priority: taskFields.priority.default("MEDIUM"),
-});
+/**
+ * Zadanie nalezy do projektu ALBO do klienta z CRM (opcjonalnie do jego szansy).
+ * Przy szansie wystarczy `opportunityId` — klienta trasa bierze z szansy.
+ * Kontekstu nie zmienia sie pozniej, dlatego nie ma go w schemacie aktualizacji.
+ */
+export const taskCreateSchema = z
+  .object({
+    ...taskFields,
+    projectId: optionalRef,
+    clientId: optionalRef,
+    opportunityId: optionalRef,
+    collaboratorIds: z.array(z.string().min(1)).max(20).optional(),
+    status: taskFields.status.default("TODO"),
+    priority: taskFields.priority.default("MEDIUM"),
+  })
+  .refine((d) => !!d.projectId !== !!(d.clientId || d.opportunityId), {
+    message: "Zadanie nalezy do projektu albo do klienta / szansy z CRM",
+    path: ["projectId"],
+  });
 
 export const taskUpdateSchema = nonEmptyPatch(z.object(taskFields).partial());
+
+export const taskCollaboratorSchema = z.object({
+  userId: z.string().min(1, "Wskaz wspolpracownika"),
+});
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  HARMONOGRAM
@@ -269,6 +286,8 @@ const clientFields = {
   city: optionalText,
   website: optionalText,
   notes: optionalText,
+  /** Opiekun klienta — domyslny wykonawca zadan z karty klienta. */
+  ownerId: optionalRef,
 };
 
 export const clientCreateSchema = z.object({

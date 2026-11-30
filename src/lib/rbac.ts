@@ -77,10 +77,11 @@ export function canReadAllProjects(role: Role): boolean {
  * Fragment `where` Prismy zawezajacy projekty do zakresu roli.
  * Zwraca `{}` dla rol z pelnym odczytem portfela.
  *
- * Trzy drogi do projektu: opiekun, wykonawca zadania i **czlonek zespolu**.
- * Ta trzecia jest istotna: bez niej dodanie kogos do skladu nie dawaloby mu
- * dostepu, dopoki nie dostal pierwszego zadania — a wtedy caly sklad zespolu
- * bylby tylko ozdoba.
+ * Cztery drogi do projektu: opiekun, wykonawca zadania, wspolpracownik zadania
+ * i **czlonek zespolu**. Ta ostatnia jest istotna: bez niej dodanie kogos do
+ * skladu nie dawaloby mu dostepu, dopoki nie dostal pierwszego zadania — a wtedy
+ * caly sklad zespolu bylby tylko ozdoba. Wspolpracownik ma ten sam zakres co
+ * wykonawca — pracuje przy zadaniu, wiec potrzebuje kontekstu projektu.
  */
 export function projectScopeWhere(role: Role, userId: string) {
   if (canReadAllProjects(role)) return {};
@@ -88,7 +89,30 @@ export function projectScopeWhere(role: Role, userId: string) {
     OR: [
       { ownerId: userId },
       { tasks: { some: { assigneeId: userId } } },
+      { tasks: { some: { collaborators: { some: { userId } } } } },
       { members: { some: { userId, leftAt: null } } },
     ],
   };
+}
+
+/**
+ * Fragment `where` zawezajacy zadania do zakresu roli. Zadanie ma projekt albo
+ * klienta z CRM (spec CRM: zadania sprzedazowe), wiec zakres projektu nie wystarcza:
+ * zadanie CRM konsultant widzi wylacznie jako wykonawca albo wspolpracownik —
+ * modul CRM jest dla niego zamkniety.
+ */
+export function taskScopeWhere(role: Role, userId: string) {
+  if (canReadAllProjects(role)) return {};
+  return {
+    OR: [
+      { assigneeId: userId },
+      { collaborators: { some: { userId } } },
+      { project: projectScopeWhere(role, userId) },
+    ],
+  };
+}
+
+/** Zadanie sprzedazowe (CRM) — bez projektu, przypiete do klienta. */
+export function isCrmTask(task: { projectId: string | null }): boolean {
+  return task.projectId === null;
 }
