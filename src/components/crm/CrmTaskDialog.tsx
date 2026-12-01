@@ -1,10 +1,24 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Dialog, dialogField, dialogLabel, readError } from "@/components/crm/Dialog";
-import { DateField } from "@/components/ui/DateField";
 import { PRIORITIES, PRIORITY_LABEL } from "@/lib/domain";
-import { defaultCrmAssignee, selfServiceCrmAssignees, type CrmOwners } from "@/lib/tasks";
+import {
+  defaultCrmAssignee,
+  isScheduledKind,
+  selfServiceCrmAssignees,
+  taskKindNoun,
+  type CrmOwners,
+} from "@/lib/tasks";
+import { TaskKindPicker } from "@/components/tasks/TaskKind";
+import {
+  MeetingDetailsFields,
+  TaskTimingFields,
+  adaptTiming,
+  defaultTiming,
+  timingToPayload,
+  type ContactOption,
+} from "@/components/tasks/TaskTimingFields";
 
 /** Klient (i jego otwarte szanse), przy ktorym zaklada sie zadanie. */
 export type CrmTaskContext = {
@@ -12,7 +26,20 @@ export type CrmTaskContext = {
   clientName: string;
   clientOwnerId: string | null;
   opportunities: { id: string; title: string; ownerId: string | null }[];
+  /** Kontakty klienta; bez nich okno pobiera je samo (np. z pipeline). */
+  contacts?: ContactOption[];
 };
+
+const TITLE_HINT: Record<string, string> = {
+  TASK: "np. Wysłać ofertę po rozmowie",
+  MEETING: "np. Prezentacja oferty u klienta",
+  CALL: "np. Call podsumowujący warsztat",
+};
+
+/** "Nowe zadanie", "Nowe spotkanie", "Nowy call". */
+function newLabel(kind: string): string {
+  return `${kind === "CALL" ? "Nowy" : "Nowe"} ${taskKindNoun(kind)}`;
+}
 
 export type CrmUser = { id: string; fullName: string };
 
@@ -26,6 +53,7 @@ export type CrmUser = { id: string; fullName: string };
 export function CrmTaskDialog({
   context,
   defaultOpportunityId,
+  defaultKind = "TASK",
   users,
   currentUser,
   onClose,
@@ -33,6 +61,8 @@ export function CrmTaskDialog({
 }: {
   context: CrmTaskContext;
   defaultOpportunityId?: string | null;
+  /** Zadanie, spotkanie albo call — od przycisku, ktorym otwarto okno. */
+  defaultKind?: string;
   /** Aktywni uzytkownicy. */
   users: CrmUser[];
   currentUser: { id: string; isAdmin: boolean };
@@ -42,6 +72,45 @@ export function CrmTaskDialog({
   const [opportunityId, setOpportunityId] = useState(defaultOpportunityId ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  const [kind, setKind] = useState(defaultKind);
+  const [timing, setTiming] = useState(() => defaultTiming(defaultKind));
+  const [location, setLocation] = useState("");
+  const [contactId, setContactId] = useState("");
+  const [alreadyHappened, setAlreadyHappened] = useState(false);
+  const scheduled = isScheduledKind(kind);
+
+  // Kontakty: z karty klienta przychodza gotowe, z pipeline dociagamy je dopiero
+  // przy spotkaniu albo callu — zwykle zadanie ich nie potrzebuje.
+  const [fetchedContacts, setFetchedContacts] = useState<ContactOption[] | null>(null);
+  const contacts = context.contacts ?? fetchedContacts;
+  useEffect(() => {
+    if (!scheduled || context.contacts || fetchedContacts) return;
+    let cancelled = false;
+    fetch(`/api/contacts?clientId=${encodeURIComponent(context.clientId)}`)
+      .then((res) => (res.ok ? res.json() : []))
+      .then((rows: ContactOption[]) => {
+        if (!cancelled) setFetchedContacts(Array.isArray(rows) ? rows : []);
+      })
+      .catch(() => !cancelled && setFetchedContacts([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [scheduled, context.contacts, context.clientId, fetchedContacts]);
+
+  function changeKind(next: string) {
+    setKind(next);
+    setTiming((prev) => adaptTiming(prev, next));
+  }
+
+  // "Juz sie odbylo" ma sens tylko dla spotkania / callu, ktorego poczatek minal —
+  // tak loguje sie rozmowe po fakcie (i przesuwa "ostatni kontakt" klienta).
+  const preview = timingToPayload(kind, timing);
+  const startsInPast =
+    scheduled &&
+    !("error" in preview) &&
+    !!(preview.startAt ?? preview.dueDate) &&
+    new Date((preview.startAt ?? preview.dueDate)!).getTime() < Date.now();
 
   const isActive = (id: string) => users.some((u) => u.id === id);
   const nameOf = (id: string) => users.find((u) => u.id === id)?.fullName ?? "—";
@@ -85,23 +154,34 @@ export function CrmTaskDialog({
     const form = new FormData(e.currentTarget);
     const text = (k: string) => String(form.get(k) ?? "").trim();
 
+    const when = timingToPayload(kind, timing);
+    if ("error" in when) {
+      setError(when.error);
+      setPending(false);
+      return;
+    }
+
     const res = await fetch("/api/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         clientId: context.clientId,
         opportunityId: opportunityId || null,
+        kind,
         title: text("title"),
         description: text("description"),
         priority: text("priority"),
-        dueDate: text("dueDate") || null,
+        ...when,
+        location: scheduled ? location.trim() || null : null,
+        contactId: scheduled ? contactId || null : null,
+        status: scheduled && startsInPast && alreadyHappened ? "DONE" : "TODO",
         assigneeId,
         collaboratorIds: activeCollaborators,
       }),
     });
 
     if (!res.ok) {
-      setError(await readError(res, "Nie udało się dodać zadania."));
+      setError(await readError(res, `Nie udało się dodać: ${taskKindNoun(kind)}.`));
       setPending(false);
       return;
     }
@@ -109,8 +189,10 @@ export function CrmTaskDialog({
   }
 
   return (
-    <Dialog title={`Nowe zadanie · ${context.clientName}`} onClose={onClose}>
+    <Dialog title={`${newLabel(kind)} · ${context.clientName}`} onClose={onClose}>
       <form onSubmit={onSubmit} className="mt-5 space-y-4">
+        <TaskKindPicker value={kind} onChange={changeKind} />
+
         <label className="block">
           <span className={dialogLabel}>Dotyczy</span>
           <select
@@ -139,14 +221,42 @@ export function CrmTaskDialog({
             minLength={3}
             maxLength={200}
             autoFocus
-            placeholder="np. Wysłać ofertę po rozmowie"
+            placeholder={TITLE_HINT[kind] ?? TITLE_HINT.TASK}
             className={dialogField}
           />
         </label>
 
+        <TaskTimingFields kind={kind} value={timing} onChange={setTiming} />
+
+        {scheduled && (
+          <MeetingDetailsFields
+            kind={kind}
+            contacts={contacts}
+            contactId={contactId}
+            onContactChange={setContactId}
+            location={location}
+            onLocationChange={setLocation}
+          />
+        )}
+
+        {startsInPast && (
+          <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-[13px] text-ink-soft">
+            <input
+              type="checkbox"
+              checked={alreadyHappened}
+              onChange={(e) => setAlreadyHappened(e.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+            />
+            <span>
+              {kind === "CALL" ? "Call już się odbył" : "Spotkanie już się odbyło"} — zapisz jako
+              zrobione i ustaw datę ostatniego kontaktu z klientem.
+            </span>
+          </label>
+        )}
+
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="block sm:col-span-2">
-            <span className={dialogLabel}>Wykonawca</span>
+            <span className={dialogLabel}>{scheduled ? "Prowadzi" : "Wykonawca"}</span>
             {allowed.length > 1 ? (
               <select
                 value={assigneeId}
@@ -191,15 +301,10 @@ export function CrmTaskDialog({
               ))}
             </select>
           </label>
-
-          <label className="block">
-            <span className={dialogLabel}>Termin</span>
-            <DateField name="dueDate" className={dialogField} />
-          </label>
         </div>
 
         <div>
-          <span className={dialogLabel}>Współpracownicy</span>
+          <span className={dialogLabel}>{scheduled ? "Uczestnicy z zespołu" : "Współpracownicy"}</span>
           {activeCollaborators.length > 0 && (
             <ul className="mt-1.5 flex flex-wrap gap-1.5">
               {activeCollaborators.map((id) => (
@@ -230,7 +335,11 @@ export function CrmTaskDialog({
             aria-label="Dodaj współpracownika"
           >
             <option value="">
-              {collaboratorOptions.length > 0 ? "Dodaj współpracownika…" : "Brak kolejnych osób"}
+              {collaboratorOptions.length > 0
+                ? scheduled
+                  ? "Dodaj uczestnika…"
+                  : "Dodaj współpracownika…"
+                : "Brak kolejnych osób"}
             </option>
             {collaboratorOptions.map((u) => (
               <option key={u.id} value={u.id}>
@@ -257,7 +366,7 @@ export function CrmTaskDialog({
             disabled={pending}
             className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-50"
           >
-            {pending ? "Zapisywanie…" : "Dodaj zadanie"}
+            {pending ? "Zapisywanie…" : `Dodaj ${taskKindNoun(kind)}`}
           </button>
           <button
             type="button"

@@ -11,9 +11,20 @@ import { TimeLogger } from "@/components/tasks/TimeLogger";
 import { EditTaskButton } from "@/components/tasks/EditTaskButton";
 import { TaskCollaborators } from "@/components/tasks/TaskCollaborators";
 import { OverdueBadge } from "@/components/tasks/Overdue";
+import { TaskKindIcon } from "@/components/tasks/TaskKind";
 import { TASK_STATUS_LABEL, PRIORITY_LABEL, PHASE_LABEL, labelOf } from "@/lib/domain";
-import { formatDate, formatHours, daysUntil } from "@/lib/format";
-import { isOverdue } from "@/lib/tasks";
+import { formatDate, formatHours, formatTime, daysUntil, dayKey } from "@/lib/format";
+import { formatWhen, isOverdue, isScheduledKind, taskKindLabel } from "@/lib/tasks";
+
+/** Link do spotkania online pokazujemy jako link; adres albo numer — jako tekst. */
+function isUrl(value: string): boolean {
+  return /^https?:\/\/\S+$/i.test(value.trim());
+}
+
+/** Numer telefonu do linku tel: — bez spacji i myslnikow. */
+function telHref(phone: string): string {
+  return `tel:${phone.replace(/[^\d+]/g, "")}`;
+}
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +41,9 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
       },
       client: { select: { id: true, name: true } },
       opportunity: { select: { id: true, title: true } },
+      contact: {
+        select: { id: true, fullName: true, position: true, phone: true, email: true },
+      },
       createdBy: { select: { fullName: true } },
       stage: { select: { id: true, name: true } },
       assignee: { select: { id: true, fullName: true } },
@@ -63,6 +77,47 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
 
   const days = daysUntil(task.dueDate);
   const overdue = isOverdue(task.dueDate, task.status);
+  const scheduled = isScheduledKind(task.kind);
+  const kindLabel = taskKindLabel(task.kind);
+
+  // Kontakty klienta do zmiany "z kim" — tylko dla osob z dostepem do CRM. Konsultant
+  // prowadzacy call widzi swoj kontakt (ponizej), ale nie cala liste osob klienta.
+  const editContacts =
+    crm && canOpenClient && perm.canWrite && task.clientId
+      ? await prisma.clientContact.findMany({
+          where: { clientId: task.clientId, anonymizedAt: null },
+          select: { id: true, fullName: true, position: true, phone: true, email: true },
+          orderBy: [{ isPrimary: "desc" }, { fullName: "asc" }],
+        })
+      : undefined;
+
+  // Kafelek terminu: dzien jako wartosc, godziny i "od" w podpowiedzi.
+  const whenStart = task.startAt ?? task.dueDate;
+  const whenValue = scheduled ? formatDate(whenStart) : formatDate(task.dueDate);
+  const sameDay = !!task.startAt && !!task.dueDate && dayKey(task.startAt) === dayKey(task.dueDate);
+  const whenHint = [
+    scheduled && task.hasTime && task.startAt && task.dueDate
+      ? sameDay
+        ? `${formatTime(task.startAt)}–${formatTime(task.dueDate)}`
+        : `do ${formatWhen(null, task.dueDate, true)}`
+      : null,
+    scheduled && !task.hasTime && task.startAt && task.dueDate && !sameDay
+      ? `do ${formatDate(task.dueDate)}`
+      : null,
+    !scheduled && task.hasTime && task.dueDate ? `godz. ${formatTime(task.dueDate)}` : null,
+    !scheduled && task.startAt
+      ? `od ${task.hasTime ? formatWhen(null, task.startAt, true) : formatDate(task.startAt)}`
+      : null,
+    days === null || task.status === "DONE"
+      ? null
+      : days < 0
+        ? `${-days} dni po terminie`
+        : days === 0
+          ? "dziś"
+          : `za ${days} dni`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="space-y-6">
@@ -70,6 +125,12 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <span className="font-mono text-[11.5px] text-accent">{task.code}</span>
+            {scheduled && (
+              <Pill tone="accent">
+                <TaskKindIcon kind={task.kind} className="h-3 w-3" />
+                {kindLabel}
+              </Pill>
+            )}
             {crm && <Pill tone="accent">Sprzedaż · CRM</Pill>}
             <Pill tone={task.status === "DONE" ? "good" : "accent"}>{statusLabel}</Pill>
             <Pill tone={priorityTone(task.priority)}>
@@ -123,8 +184,14 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
                 assigneeId: task.assigneeId,
                 assigneeName: task.assignee?.fullName ?? null,
                 estimatedHours: task.estimatedHours,
+                kind: task.kind,
+                startAt: task.startAt?.toISOString() ?? null,
                 dueDate: task.dueDate?.toISOString() ?? null,
+                hasTime: task.hasTime,
+                location: task.location,
+                contactId: task.contactId,
               }}
+              contacts={editContacts}
             />
           )}
           <Link
@@ -138,26 +205,51 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
 
       {overdue && (
         <p className="task-overdue task-overdue-bar rounded-xl border border-crit px-4 py-3 text-[13.5px] text-crit">
-          <strong className="font-semibold">Zadanie po terminie</strong> — termin minął{" "}
-          {formatDate(task.dueDate)}. Zamknij je albo uzgodnij nowy termin.
+          {scheduled ? (
+            <>
+              <strong className="font-semibold">
+                {task.kind === "CALL" ? "Call" : "Spotkanie"} po terminie
+              </strong>{" "}
+              — {task.kind === "CALL" ? "miał się odbyć" : "miało się odbyć"} {formatDate(task.dueDate)}.
+              Jeśli się odbyło, oznacz jako zrobione; jeśli nie — przełóż na nowy termin.
+            </>
+          ) : (
+            <>
+              <strong className="font-semibold">Zadanie po terminie</strong> — termin minął{" "}
+              {formatDate(task.dueDate)}. Zamknij je albo uzgodnij nowy termin.
+            </>
+          )}
         </p>
       )}
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <StatTile
-          label="Wykonawca"
-          value={task.assignee?.fullName ?? task.expert?.fullName ?? "nieprzypisane"}
+          label={scheduled ? "Prowadzi" : "Wykonawca"}
+          value={
+            // Dlugie nazwisko na telefonie wychodzilo poza kafelek — mniejsza czcionka i lamanie.
+            <span className="block break-words text-xl sm:text-2xl">
+              {task.assignee?.fullName ?? task.expert?.fullName ?? "nieprzypisane"}
+            </span>
+          }
           hint={task.expert ? `ekspert · ${task.expert.specialty}` : undefined}
         />
         <StatTile
-          label="Termin"
-          value={formatDate(task.dueDate)}
-          hint={days === null ? undefined : days < 0 ? `${-days} dni po terminie` : `za ${days} dni`}
-          tone={overdue ? "crit" : days !== null && days <= 3 ? "warn" : "ink"}
+          label={scheduled ? "Kiedy" : task.startAt ? "Od – do" : "Termin"}
+          value={whenValue}
+          hint={whenHint || undefined}
+          tone={
+            overdue
+              ? "crit"
+              : task.status !== "DONE" && days !== null && days <= 3
+                ? scheduled
+                  ? "accent"
+                  : "warn"
+                : "ink"
+          }
         />
         {crm ? (
           <StatTile
-            label="Współpracownicy"
+            label={scheduled ? "Uczestnicy z zespołu" : "Współpracownicy"}
             value={String(task.collaborators.length)}
             hint={task.collaborators.length === 0 ? "tylko wykonawca" : undefined}
           />
@@ -171,6 +263,72 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
         )}
         <StatTile label="Komentarze" value={String(task.comments.length)} />
       </div>
+
+      {(scheduled || task.location || task.contact) && (
+        <Card>
+          <CardHeader
+            title={scheduled ? `Szczegóły: ${kindLabel.toLowerCase()}` : "Szczegóły"}
+            subtitle={formatWhen(task.startAt, task.dueDate, task.hasTime)}
+          />
+          <dl className="grid gap-x-6 gap-y-3 px-5 py-4 text-[13.5px] sm:grid-cols-2">
+            <div className="min-w-0">
+              <dt className="font-mono text-[10.5px] uppercase tracking-wider text-muted">Z kim</dt>
+              <dd className="mt-1 text-ink">
+                {task.contact ? (
+                  <>
+                    <span className="font-semibold">{task.contact.fullName}</span>
+                    {task.contact.position && (
+                      <span className="text-ink-soft"> · {task.contact.position}</span>
+                    )}
+                    {(task.contact.phone || task.contact.email) && (
+                      <span className="mt-0.5 flex flex-wrap gap-x-3 text-[13px]">
+                        {task.contact.phone && (
+                          <a href={telHref(task.contact.phone)} className="text-accent hover:underline">
+                            {task.contact.phone}
+                          </a>
+                        )}
+                        {task.contact.email && (
+                          <a
+                            href={`mailto:${task.contact.email}`}
+                            className="min-w-0 truncate text-accent hover:underline"
+                          >
+                            {task.contact.email}
+                          </a>
+                        )}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-muted">nie wskazano osoby</span>
+                )}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
+                {task.kind === "CALL" ? "Numer albo link" : "Miejsce albo link"}
+              </dt>
+              <dd className="mt-1 break-words text-ink">
+                {task.location ? (
+                  isUrl(task.location) ? (
+                    <a
+                      href={task.location.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-accent hover:underline"
+                    >
+                      {task.location}
+                    </a>
+                  ) : (
+                    task.location
+                  )
+                ) : (
+                  <span className="text-muted">nie podano</span>
+                )}
+              </dd>
+            </div>
+          </dl>
+        </Card>
+      )}
 
       {task.description && (
         <Card>
@@ -204,6 +362,7 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
             users={teamMembers}
             currentUserId={user.id}
             canManage={perm.canManageCollaborators}
+            meeting={scheduled}
           />
 
           {/* Czas rejestruje sie na projekt (rentownosc) — zadanie sprzedazowe go nie ma. */}

@@ -21,12 +21,14 @@ import {
   BILLING_PERIOD_LABEL,
   SERVICE_TYPE_LABEL,
   TASK_STATUS_LABEL,
+  TASK_KIND_LABEL,
   PRIORITY_LABEL,
   labelOf,
 } from "@/lib/domain";
 import { formatMoney, formatDate, formatHours } from "@/lib/format";
 import { isOverdue } from "@/lib/tasks";
 import { OverdueBadge, OVERDUE_ROW } from "@/components/tasks/Overdue";
+import { TaskKindIcon } from "@/components/tasks/TaskKind";
 
 export const dynamic = "force-dynamic";
 
@@ -248,6 +250,12 @@ export default async function ProjectDetailPage({
                     }`}
                   >
                     <span className="font-mono text-[10.5px] text-muted">{task.code}</span>
+                    {task.kind !== "TASK" && (
+                      <span className="text-accent" title={labelOf(TASK_KIND_LABEL, task.kind)}>
+                        <TaskKindIcon kind={task.kind} />
+                        <span className="sr-only">{labelOf(TASK_KIND_LABEL, task.kind)}:</span>
+                      </span>
+                    )}
                     <Link
                       href={`/tasks/${task.id}`}
                       className="min-w-0 flex-1 truncate text-[13.5px] text-ink hover:text-accent"

@@ -2,7 +2,15 @@
 
 import { useState } from "react";
 import { PRIORITIES, PRIORITY_LABEL, TASK_STATUSES, TASK_STATUS_LABEL } from "@/lib/domain";
-import { DateField } from "@/components/ui/DateField";
+import { isScheduledKind, taskKindNoun } from "@/lib/tasks";
+import { TaskKindPicker } from "@/components/tasks/TaskKind";
+import {
+  MeetingDetailsFields,
+  TaskTimingFields,
+  adaptTiming,
+  defaultTiming,
+  timingToPayload,
+} from "@/components/tasks/TaskTimingFields";
 
 const field =
   "mt-1.5 w-full rounded-lg border border-border bg-bg px-3 py-2 text-[14px] text-ink outline-none focus:border-accent";
@@ -23,6 +31,10 @@ export function NewTaskDialog({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [kind, setKind] = useState("TASK");
+  const [timing, setTiming] = useState(() => defaultTiming("TASK"));
+  const [location, setLocation] = useState("");
+  const scheduled = isScheduledKind(kind);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -31,6 +43,12 @@ export function NewTaskDialog({
 
     const form = new FormData(e.currentTarget);
     const estimated = String(form.get("estimatedHours") ?? "").trim();
+    const when = timingToPayload(kind, timing);
+    if ("error" in when) {
+      setError(when.error);
+      setPending(false);
+      return;
+    }
 
     const res = await fetch("/api/tasks", {
       method: "POST",
@@ -43,7 +61,9 @@ export function NewTaskDialog({
         priority: String(form.get("priority") ?? "MEDIUM"),
         assigneeId: String(form.get("assigneeId") ?? "") || null,
         estimatedHours: estimated === "" ? null : Number(estimated.replace(",", ".")),
-        dueDate: String(form.get("dueDate") ?? "") || null,
+        kind,
+        ...when,
+        location: scheduled ? location.trim() || null : null,
       }),
     });
 
@@ -67,13 +87,23 @@ export function NewTaskDialog({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Nowe zadanie"
+        aria-label={`${kind === "CALL" ? "Nowy" : "Nowe"} ${taskKindNoun(kind)}`}
         onClick={(e) => e.stopPropagation()}
         className="max-h-[88vh] w-full max-w-[560px] overflow-y-auto rounded-2xl border border-border bg-surface p-6 shadow-card"
       >
-        <h2 className="font-display text-[19px] font-bold text-ink">Nowe zadanie</h2>
+        <h2 className="font-display text-[19px] font-bold text-ink">
+          {kind === "CALL" ? "Nowy" : "Nowe"} {taskKindNoun(kind)}
+        </h2>
 
         <form onSubmit={onSubmit} className="mt-5 space-y-4">
+          <TaskKindPicker
+            value={kind}
+            onChange={(next) => {
+              setKind(next);
+              setTiming((prev) => adaptTiming(prev, next));
+            }}
+          />
+
           <label className="block">
             <span className={labelClass}>Projekt</span>
             <select name="projectId" required className={field} defaultValue={defaultProjectId}>
@@ -89,6 +119,18 @@ export function NewTaskDialog({
             <span className={labelClass}>Tytuł</span>
             <input name="title" required minLength={3} className={field} />
           </label>
+
+          <TaskTimingFields kind={kind} value={timing} onChange={setTiming} />
+
+          {scheduled && (
+            <MeetingDetailsFields
+              kind={kind}
+              contactId=""
+              onContactChange={() => {}}
+              location={location}
+              onLocationChange={setLocation}
+            />
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block">
@@ -126,11 +168,6 @@ export function NewTaskDialog({
             </label>
 
             <label className="block">
-              <span className={labelClass}>Termin</span>
-              <DateField  name="dueDate" className={field} />
-            </label>
-
-            <label className="block">
               <span className={labelClass}>Godziny szacowane</span>
               <input name="estimatedHours" inputMode="decimal" className={field} />
             </label>
@@ -153,7 +190,7 @@ export function NewTaskDialog({
               disabled={pending}
               className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-50"
             >
-              {pending ? "Zapisywanie…" : "Dodaj zadanie"}
+              {pending ? "Zapisywanie…" : `Dodaj ${taskKindNoun(kind)}`}
             </button>
             <button
               type="button"

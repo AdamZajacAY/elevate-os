@@ -114,7 +114,7 @@ export async function scanForNotifications(): Promise<ScanResult> {
           status: { not: "DONE" },
           dueDate: { gte: now, lte: horizon },
         },
-        select: { id: true, code: true, title: true, dueDate: true },
+        select: { id: true, code: true, title: true, dueDate: true, kind: true },
       }),
       prisma.task.findMany({
         where: { assigneeId: user.id, status: { not: "DONE" }, dueDate: { lt: now } },
@@ -126,7 +126,12 @@ export async function scanForNotifications(): Promise<ScanResult> {
       const created = await notify({
         userId: user.id,
         kind: "TERMIN",
-        title: `Zbliża się termin: ${task.code}`,
+        title:
+          task.kind === "MEETING"
+            ? `Zbliża się spotkanie: ${task.code}`
+            : task.kind === "CALL"
+              ? `Zbliża się call: ${task.code}`
+              : `Zbliża się termin: ${task.code}`,
         body: task.title,
         link: `/tasks/${task.id}`,
       });

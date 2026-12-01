@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { Role } from "@/lib/domain";
 import { projectScopeWhere } from "@/lib/rbac";
 import { getValidAccessToken } from "@/server/services/googleOAuth";
+import { collectScheduledTasks } from "@/server/services/calendar";
 
 /**
  * Synchronizacja z Google Calendar (spec 09) — jednokierunkowa: ELEVATE OS
@@ -86,6 +87,9 @@ type PlannedEvent = {
   summary: string;
   description: string;
   date: Date;
+  /** Koniec; bez niego — jeden dzien albo godzina od poczatku. */
+  end?: Date;
+  location?: string | null;
   allDay: boolean;
 };
 
@@ -93,7 +97,7 @@ type PlannedEvent = {
 async function collectEvents(userId: string, role: Role): Promise<PlannedEvent[]> {
   const scope = projectScopeWhere(role, userId);
 
-  const [milestones, meetings, deadlines] = await Promise.all([
+  const [milestones, meetings, deadlines, scheduled] = await Promise.all([
     prisma.milestone.findMany({
       where: { project: scope },
       include: { project: { select: { code: true, name: true } } },
@@ -109,6 +113,7 @@ async function collectEvents(userId: string, role: Role): Promise<PlannedEvent[]
       where: { ...scope, status: { not: "CLOSED" }, endDate: { not: null } },
       select: { id: true, code: true, name: true, endDate: true },
     }),
+    collectScheduledTasks(userId),
   ]);
 
   const events: PlannedEvent[] = [];
@@ -148,6 +153,19 @@ async function collectEvents(userId: string, role: Role): Promise<PlannedEvent[]
     });
   }
 
+  // Spotkania i calle z CRM i projektow — z prawdziwymi godzinami od-do.
+  for (const event of scheduled) {
+    events.push({
+      id: eventId("task", event.id),
+      summary: event.summary,
+      description: event.description,
+      date: event.start,
+      end: event.end,
+      location: event.location,
+      allDay: event.allDay,
+    });
+  }
+
   return events;
 }
 
@@ -155,12 +173,15 @@ function toGoogleEvent(event: PlannedEvent) {
   const timing = event.allDay
     ? {
         start: { date: event.date.toISOString().slice(0, 10) },
-        end: { date: new Date(event.date.getTime() + 86_400_000).toISOString().slice(0, 10) },
+        // Koniec wydarzenia calodniowego jest wylaczny — dzien po ostatnim dniu.
+        end: {
+          date: new Date((event.end ?? event.date).getTime() + 86_400_000).toISOString().slice(0, 10),
+        },
       }
     : {
         start: { dateTime: event.date.toISOString(), timeZone: "Europe/Warsaw" },
         end: {
-          dateTime: new Date(event.date.getTime() + 3_600_000).toISOString(),
+          dateTime: (event.end ?? new Date(event.date.getTime() + 3_600_000)).toISOString(),
           timeZone: "Europe/Warsaw",
         },
       };
@@ -169,6 +190,7 @@ function toGoogleEvent(event: PlannedEvent) {
     id: event.id,
     summary: event.summary,
     description: event.description,
+    ...(event.location ? { location: event.location } : {}),
     source: { title: "ELEVATE OS", url: process.env.AUTH_URL ?? "http://localhost:3002" },
     ...timing,
   };

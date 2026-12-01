@@ -3,8 +3,16 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog, dialogField, dialogLabel, readError } from "@/components/crm/Dialog";
-import { DateField } from "@/components/ui/DateField";
-import { CRM_FILTER } from "@/lib/tasks";
+import { CRM_FILTER, isScheduledKind, taskKindNoun } from "@/lib/tasks";
+import { TaskKindPicker } from "@/components/tasks/TaskKind";
+import {
+  MeetingDetailsFields,
+  TaskTimingFields,
+  adaptTiming,
+  timingFromTask,
+  timingToPayload,
+  type ContactOption,
+} from "@/components/tasks/TaskTimingFields";
 import {
   PRIORITIES,
   PRIORITY_LABEL,
@@ -22,7 +30,12 @@ export type TaskFormValues = {
   assigneeId: string | null;
   assigneeName: string | null;
   estimatedHours: number | null;
+  kind: string;
+  startAt: string | null;
   dueDate: string | null;
+  hasTime: boolean;
+  location: string | null;
+  contactId: string | null;
 };
 
 /**
@@ -36,6 +49,7 @@ export function EditTaskButton({
   canDelete,
   canReassign,
   isCrm,
+  contacts,
 }: {
   task: TaskFormValues;
   assignees: { id: string; fullName: string }[];
@@ -44,12 +58,40 @@ export function EditTaskButton({
   canReassign: boolean;
   /** Zadanie CRM: bez godzin (czas liczy sie do projektow) i zawsze z wykonawca. */
   isCrm: boolean;
+  /** Kontakty klienta (tylko zadanie CRM) — "z kim" przy spotkaniu i callu. */
+  contacts?: ContactOption[];
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  const [kind, setKind] = useState(task.kind);
+  const [timing, setTiming] = useState(() => timingFromTask(task));
+  const [location, setLocation] = useState(task.location ?? "");
+  const [contactId, setContactId] = useState(task.contactId ?? "");
+  const scheduled = isScheduledKind(kind);
+
+  /** Okno zawsze startuje od zapisanego stanu — po odswiezeniu strony dane moga byc nowsze. */
+  function openDialog() {
+    setKind(task.kind);
+    setTiming(timingFromTask(task));
+    setLocation(task.location ?? "");
+    setContactId(task.contactId ?? "");
+    setError(null);
+    setConfirmDelete(false);
+    setOpen(true);
+  }
+
+  // Osoba kontaktowa, ktora zniknela z listy (np. zanonimizowana), zostaje jako opcja.
+  const contactOptions =
+    contacts && task.contactId && !contacts.some((c) => c.id === task.contactId)
+      ? [
+          ...contacts,
+          { id: task.contactId, fullName: "(kontakt niedostępny)", position: null, phone: null, email: null },
+        ]
+      : contacts;
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -59,6 +101,12 @@ export function EditTaskButton({
     const form = new FormData(e.currentTarget);
     const text = (k: string) => String(form.get(k) ?? "").trim();
     const est = text("estimatedHours");
+    const when = timingToPayload(kind, timing);
+    if ("error" in when) {
+      setError(when.error);
+      setPending(false);
+      return;
+    }
 
     // Pole wykonawcy i godzin wysylamy tylko tam, gdzie wolno je zmienic — zablokowane
     // pole nie trafia do FormData, a pusty string zostalby odczytany jako "odepnij".
@@ -72,7 +120,12 @@ export function EditTaskButton({
         priority: text("priority"),
         ...(canReassign ? { assigneeId: text("assigneeId") || null } : {}),
         ...(isCrm ? {} : { estimatedHours: est === "" ? null : Number(est.replace(",", ".")) }),
-        dueDate: text("dueDate") || null,
+        kind,
+        ...when,
+        // Zmiana na zwykle zadanie czysci szczegoly spotkania.
+        location: scheduled ? location.trim() || null : null,
+        // Osobe kontaktowa zmienia ten, kto widzi liste kontaktow klienta (dostep do CRM).
+        ...(contacts !== undefined ? { contactId: scheduled ? contactId || null : null } : {}),
       }),
     });
 
@@ -102,7 +155,7 @@ export function EditTaskButton({
   return (
     <>
       <button
-        onClick={() => setOpen(true)}
+        onClick={openDialog}
         className="rounded-lg border border-border px-3.5 py-1.5 text-[13px] font-semibold text-ink-soft hover:bg-surface-2"
       >
         Edytuj
@@ -111,6 +164,14 @@ export function EditTaskButton({
       {open && (
         <Dialog title={`Edycja: ${task.code}`} onClose={() => setOpen(false)}>
           <form onSubmit={save} className="mt-5 space-y-4">
+            <TaskKindPicker
+              value={kind}
+              onChange={(next) => {
+                setKind(next);
+                setTiming((prev) => adaptTiming(prev, next));
+              }}
+            />
+
             <label className="block">
               <span className={dialogLabel}>Tytuł</span>
               <input
@@ -122,9 +183,22 @@ export function EditTaskButton({
               />
             </label>
 
+            <TaskTimingFields kind={kind} value={timing} onChange={setTiming} />
+
+            {scheduled && (
+              <MeetingDetailsFields
+                kind={kind}
+                contacts={contactOptions}
+                contactId={contactId}
+                onContactChange={setContactId}
+                location={location}
+                onLocationChange={setLocation}
+              />
+            )}
+
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="block">
-                <span className={dialogLabel}>Wykonawca</span>
+                <span className={dialogLabel}>{scheduled ? "Prowadzi" : "Wykonawca"}</span>
                 {canReassign ? (
                   <select
                     name="assigneeId"
@@ -176,15 +250,6 @@ export function EditTaskButton({
                     </option>
                   ))}
                 </select>
-              </label>
-
-              <label className="block">
-                <span className={dialogLabel}>Termin</span>
-                <DateField
-                  name="dueDate"
-                  defaultValue={task.dueDate ? task.dueDate.slice(0, 10) : ""}
-                  className={dialogField}
-                />
               </label>
 
               {!isCrm && (
@@ -249,7 +314,7 @@ export function EditTaskButton({
                       onClick={() => setConfirmDelete(true)}
                       className="rounded-lg px-4 py-2.5 text-[13px] font-semibold text-muted hover:text-crit"
                     >
-                      Usuń zadanie…
+                      Usuń {taskKindNoun(kind)}…
                     </button>
                   )}
                 </span>

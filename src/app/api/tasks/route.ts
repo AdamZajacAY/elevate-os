@@ -7,9 +7,12 @@ import { nextCode } from "@/server/services/counter";
 import { refreshRag } from "@/server/services/rag";
 import {
   activeUserIds,
+  checkTaskContact,
   notifyTaskPeople,
+  recordClientContact,
   resolveCrmAssignee,
   resolveCrmContext,
+  resolveTiming,
 } from "@/server/services/tasks";
 import { audit } from "@/server/services/audit";
 
@@ -19,6 +22,7 @@ export const GET = withAuth("tasks", async (user, req) => {
   const clientId = url.searchParams.get("clientId");
   const opportunityId = url.searchParams.get("opportunityId");
   const status = url.searchParams.get("status");
+  const kind = url.searchParams.get("kind");
   const mine = url.searchParams.get("mine") === "1";
 
   const tasks = await prisma.task.findMany({
@@ -29,6 +33,7 @@ export const GET = withAuth("tasks", async (user, req) => {
         clientId ? { clientId } : {},
         opportunityId ? { opportunityId } : {},
         status ? { status } : {},
+        kind ? { kind } : {},
         // "Moje" = odpowiadam albo wspolpracuje — tak samo jak widok "Moje zadania".
         mine
           ? { OR: [{ assigneeId: user.id }, { collaborators: { some: { userId: user.id } } }] }
@@ -39,6 +44,7 @@ export const GET = withAuth("tasks", async (user, req) => {
       project: { select: { id: true, code: true, name: true, phase: true } },
       client: { select: { id: true, name: true } },
       opportunity: { select: { id: true, title: true } },
+      contact: { select: { id: true, fullName: true } },
       assignee: { select: { id: true, fullName: true } },
       expert: { select: { id: true, fullName: true } },
       collaborators: { select: { user: { select: { id: true, fullName: true } } } },
@@ -83,6 +89,20 @@ export const POST = withAuth("tasks", async (user, req) => {
     assigneeId = resolved.assigneeId;
   }
 
+  // Termin: bez godzin liczy sie dzien; spotkanie i call musza miec date; od <= do.
+  const timing = resolveTiming({
+    kind: data.kind,
+    hasTime: data.hasTime,
+    startAt: data.startAt ?? null,
+    dueDate: data.dueDate ?? null,
+  });
+  if ("error" in timing) return fail(timing.status, timing.error);
+
+  if (data.contactId) {
+    const contactError = await checkTaskContact(data.contactId, context.clientId);
+    if (contactError) return fail(contactError.status, contactError.error);
+  }
+
   // Wykonawca i wspolpracownicy musza byc aktywnymi kontami — inaczej zadanie
   // wisi u kogos, kto go nigdy nie zobaczy (a Prisma oddalaby 500 zamiast 422).
   const collaboratorIds = [...new Set(data.collaboratorIds ?? [])].filter((id) => id !== assigneeId);
@@ -108,16 +128,31 @@ export const POST = withAuth("tasks", async (user, req) => {
       expertId: data.expertId ?? null,
       stageId: data.stageId ?? null,
       estimatedHours: data.estimatedHours ?? null,
-      dueDate: data.dueDate,
+      kind: data.kind,
+      hasTime: data.hasTime,
+      startAt: timing.startAt,
+      dueDate: timing.dueDate,
+      location: data.location ?? null,
+      contactId: data.contactId ?? null,
       completedAt: data.status === "DONE" ? new Date() : null,
       collaborators: { create: collaboratorIds.map((userId) => ({ userId })) },
     },
   });
 
   if (context.projectId) await refreshRag(context.projectId);
+  // Zalogowany po fakcie call albo spotkanie ("juz sie odbylo") to kontakt z klientem.
+  if (task.status === "DONE") {
+    await recordClientContact({
+      clientId: context.clientId,
+      kind: task.kind,
+      startAt: task.startAt,
+      dueDate: task.dueDate,
+    });
+  }
   await notifyTaskPeople({ task, actorId: user.id, assigneeId, collaboratorIds });
   await audit(user.id, "CREATE", "task", task.id, {
     code,
+    kind: task.kind,
     ...(context.clientId ? { clientId: context.clientId, opportunityId: context.opportunityId } : {}),
   });
   return ok(task, 201);

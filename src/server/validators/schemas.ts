@@ -9,6 +9,7 @@ import {
   ROLES,
   SERVICE_TYPES,
   TASK_STATUSES,
+  TASK_KINDS,
   CLIENT_STATUSES,
   CLIENT_SEGMENTS,
   OPPORTUNITY_STAGES,
@@ -189,6 +190,17 @@ const taskFields = {
   stageId: optionalRef,
   estimatedHours: z.union([z.number().min(0).max(1000), z.null()]).optional(),
   dueDate: optionalDate,
+  kind: z.enum(TASK_KINDS),
+  /** Poczatek ("od"); koniec / termin ("do") to `dueDate`. */
+  startAt: optionalDate,
+  /** Czy daty niosa godziny. Bez godzin liczy sie sam dzien. */
+  hasTime: z.boolean(),
+  location: z
+    .union([z.string().trim().max(500), z.null()])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === null || v === "" ? null : v)),
+  /** Osoba kontaktowa klienta — tylko przy zadaniu sprzedazowym. */
+  contactId: optionalRef,
 };
 
 /**
@@ -205,6 +217,8 @@ export const taskCreateSchema = z
     collaboratorIds: z.array(z.string().min(1)).max(20).optional(),
     status: taskFields.status.default("TODO"),
     priority: taskFields.priority.default("MEDIUM"),
+    kind: taskFields.kind.default("TASK"),
+    hasTime: taskFields.hasTime.default(false),
   })
   .refine((d) => !!d.projectId !== !!(d.clientId || d.opportunityId), {
     message: "Zadanie nalezy do projektu albo do klienta / szansy z CRM",

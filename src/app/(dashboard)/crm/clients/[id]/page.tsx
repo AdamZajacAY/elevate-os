@@ -46,10 +46,15 @@ export default async function ClientDetailPage({
         select: {
           id: true,
           code: true,
+          kind: true,
           title: true,
           status: true,
           priority: true,
+          startAt: true,
           dueDate: true,
+          hasTime: true,
+          location: true,
+          contact: { select: { fullName: true } },
           opportunityId: true,
           opportunity: { select: { title: true } },
           assignee: { select: { fullName: true } },
@@ -241,10 +246,15 @@ export default async function ClientDetailPage({
         tasks={client.tasks.map((t) => ({
           id: t.id,
           code: t.code,
+          kind: t.kind,
           title: t.title,
           status: t.status,
           priority: t.priority,
+          startAt: t.startAt ? t.startAt.toISOString() : null,
           dueDate: t.dueDate ? t.dueDate.toISOString() : null,
+          hasTime: t.hasTime,
+          location: t.location,
+          contactName: t.contact?.fullName ?? null,
           assigneeName: t.assignee?.fullName ?? null,
           collaboratorNames: t.collaborators.map((c) => c.user.fullName),
           opportunityId: t.opportunityId,
@@ -260,6 +270,16 @@ export default async function ClientDetailPage({
             title: o.title,
             ownerId: o.ownerId,
           })),
+          // Z kim spotkanie / call — bez zanonimizowanych kontaktow.
+          contacts: client.contacts
+            .filter((c) => !c.anonymizedAt)
+            .map((c) => ({
+              id: c.id,
+              fullName: c.fullName,
+              position: c.position,
+              phone: c.phone,
+              email: c.email,
+            })),
         }}
         users={teamMembers}
         currentUser={{ id: user.id, isAdmin: isAdmin(user.role) }}

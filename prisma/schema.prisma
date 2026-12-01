@@ -202,6 +202,9 @@ model ClientContact {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  /// Spotkania i calle z ta osoba.
+  tasks Task[]
+
   @@index([clientId])
   @@map("kontakty_klienta")
 }
@@ -403,7 +406,20 @@ model Task {
   estimatedHours Float?
   /// Suma godzin z TimeLog — utrzymywana przy zapisie wpisu czasu
   actualHours    Float           @default(0)
+  /// TASK | MEETING | CALL — zadanie, spotkanie albo call. Jeden rekord dla wszystkich,
+  /// zeby spotkania i calle trafialy do tych samych list, "Moich zadan" i wyroznien.
+  kind           String          @default("TASK")
+  /// Poczatek ("od"). Koniec / termin ("do") to `dueDate`.
+  startAt        DateTime?
+  /// Termin zadania albo koniec spotkania / callu ("do").
   dueDate        DateTime?
+  /// true = `startAt` i `dueDate` niosa godziny; false = same daty (zapisane o polnocy UTC).
+  hasTime        Boolean         @default(false)
+  /// Miejsce albo link do spotkania; przy callu numer albo link do rozmowy.
+  location       String?
+  /// Osoba kontaktowa klienta — z kim spotkanie albo call. Tylko zadania sprzedazowe (CRM).
+  contactId      String?
+  contact        ClientContact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
   completedAt    DateTime?
   position       Int             @default(0)
   createdAt      DateTime        @default(now())
@@ -417,6 +433,7 @@ model Task {
   @@index([projectId, status])
   @@index([clientId, status])
   @@index([opportunityId])
+  @@index([contactId])
   @@index([assigneeId, status])
   @@index([dueDate])
   @@map("zadania")

@@ -3,6 +3,21 @@ import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { contactCreateSchema } from "@/server/validators/schemas";
 import { audit } from "@/server/services/audit";
 
+/**
+ * Kontakty klienta do wyboru "z kim" przy spotkaniu albo callu. Bez zanonimizowanych —
+ * ich dane zostaly usuniete, nie ma do kogo dzwonic.
+ */
+export const GET = withAuth("crm", async (_user, req) => {
+  const clientId = new URL(req.url).searchParams.get("clientId");
+  if (!clientId) return fail(422, "Podaj klienta (clientId)");
+  const contacts = await prisma.clientContact.findMany({
+    where: { clientId, anonymizedAt: null },
+    select: { id: true, fullName: true, position: true, phone: true, email: true, isPrimary: true },
+    orderBy: [{ isPrimary: "desc" }, { fullName: "asc" }],
+  });
+  return ok(contacts);
+});
+
 export const POST = withAuth("crm", async (user, req) => {
   const data = await parseBody(req, contactCreateSchema);
 

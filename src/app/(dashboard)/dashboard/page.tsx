@@ -7,8 +7,10 @@ import { Pill, ragTone, priorityTone } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PHASES, PHASE_LABEL, PHASE_DESC, PRIORITY_LABEL } from "@/lib/domain";
 import { formatMoney, formatDate, daysUntil } from "@/lib/format";
-import { isOverdue } from "@/lib/tasks";
+import { isOverdue, isScheduledKind, taskKindLabel } from "@/lib/tasks";
 import { OverdueBadge, OVERDUE_ROW } from "@/components/tasks/Overdue";
+import { TaskKindIcon } from "@/components/tasks/TaskKind";
+import { WhenLines } from "@/components/tasks/When";
 
 export const metadata = { title: "Pulpit — ELEVATE OS" };
 export const dynamic = "force-dynamic";
@@ -112,7 +114,15 @@ export default async function DashboardPage() {
                           {task.code}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[13.5px] text-ink">{task.title}</span>
+                          <span className="flex min-w-0 items-center gap-1.5 text-[13.5px] text-ink">
+                            {isScheduledKind(task.kind) && (
+                              <span className="text-accent" title={taskKindLabel(task.kind)}>
+                                <TaskKindIcon kind={task.kind} />
+                                <span className="sr-only">{taskKindLabel(task.kind)}:</span>
+                              </span>
+                            )}
+                            <span className="truncate">{task.title}</span>
+                          </span>
                           <span className="block truncate text-[11px] text-muted">
                             {task.project
                               ? task.project.code
@@ -130,7 +140,7 @@ export default async function DashboardPage() {
                             </Pill>
                           )}
                           <span
-                            className={`font-mono text-[11px] ${
+                            className={`text-right font-mono text-[11px] ${
                               overdue
                                 ? "font-semibold text-crit"
                                 : days !== null && days <= 3
@@ -138,7 +148,11 @@ export default async function DashboardPage() {
                                   : "text-muted"
                             }`}
                           >
-                            {task.dueDate ? formatDate(task.dueDate) : "bez terminu"}
+                            <WhenLines
+                              startAt={task.startAt}
+                              dueDate={task.dueDate}
+                              hasTime={task.hasTime}
+                            />
                           </span>
                         </span>
                       </Link>

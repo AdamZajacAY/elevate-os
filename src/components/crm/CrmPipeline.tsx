@@ -253,9 +253,11 @@ export function CrmPipeline({
                         {!isTerminalStage(stage) && (
                           <button
                             onClick={() => setAddingTask(o)}
+                            title="Dodaj zadanie, spotkanie albo call"
+                            aria-label={`Dodaj zadanie, spotkanie albo call do szansy ${o.title}`}
                             className="shrink-0 rounded-full border border-dashed border-border px-2 py-0.5 text-[10px] text-muted hover:border-accent hover:text-accent"
                           >
-                            + zadanie
+                            + dodaj
                           </button>
                         )}
                       </div>

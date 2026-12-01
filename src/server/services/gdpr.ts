@@ -301,7 +301,8 @@ export async function anonymizeClient(clientId: string): Promise<{ contacts: num
 
     // Zadania sprzedazowe tak samo jak notatki: tytul zostaje (historia pracy),
     // opis i komentarze — czesto streszczenie rozmowy z osoba z firmy — znikaja.
-    await tx.task.updateMany({ where: { clientId }, data: { description: null } });
+    // Miejsce spotkania / numer do callu bywa prywatnym telefonem albo adresem.
+    await tx.task.updateMany({ where: { clientId }, data: { description: null, location: null } });
     await tx.comment.updateMany({
       where: { task: { clientId } },
       data: { body: "[treść usunięta — anonimizacja klienta]", mentions: null },

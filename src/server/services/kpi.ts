@@ -123,7 +123,8 @@ export async function loadMetricContext(now = new Date()): Promise<MetricContext
       select: { id: true, fullName: true, fte: true, isActive: true, createdAt: true },
     }),
     prisma.task.findMany({
-      where: { status: "DONE", completedAt: { not: null }, dueDate: { not: null } },
+      // Tylko zadania — spotkanie albo call odhaczone po fakcie nie jest spoznieniem.
+      where: { status: "DONE", completedAt: { not: null }, dueDate: { not: null }, kind: "TASK" },
       select: { completedAt: true, dueDate: true },
     }),
     prisma.meetingNote.findMany({ select: { meetingDate: true } }),

@@ -25,7 +25,10 @@ export function TaskCollaborators({
   users,
   currentUserId,
   canManage,
+  meeting = false,
 }: {
+  /** Spotkanie / call: ci sami ludzie nazywaja sie uczestnikami. */
+  meeting?: boolean;
   taskId: string;
   assigneeId: string | null;
   collaborators: { id: string; fullName: string }[];
@@ -73,11 +76,13 @@ export function TaskCollaborators({
   return (
     <Card>
       <CardHeader
-        title="Współpracownicy"
+        title={meeting ? "Uczestnicy z zespołu" : "Współpracownicy"}
         subtitle={
           collaborators.length === 0
-            ? "Tylko wykonawca"
-            : `${collaborators.length} ${peopleWord(collaborators.length)} poza wykonawcą`
+            ? meeting
+              ? "Tylko prowadzący"
+              : "Tylko wykonawca"
+            : `${collaborators.length} ${peopleWord(collaborators.length)} poza ${meeting ? "prowadzącym" : "wykonawcą"}`
         }
       />
       <div className="space-y-3 px-5 py-4">
@@ -120,7 +125,11 @@ export function TaskCollaborators({
             className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-[13.5px] text-ink outline-none focus:border-accent disabled:opacity-50"
           >
             <option value="">
-              {candidates.length > 0 ? "Dodaj współpracownika…" : "Wszyscy już są przy zadaniu"}
+              {candidates.length > 0
+                ? meeting
+                  ? "Dodaj uczestnika…"
+                  : "Dodaj współpracownika…"
+                : "Wszyscy już są przy zadaniu"}
             </option>
             {candidates.map((u) => (
               <option key={u.id} value={u.id}>

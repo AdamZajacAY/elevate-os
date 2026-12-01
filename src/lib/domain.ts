@@ -125,6 +125,16 @@ export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
 /// Kolumny tablicy Kanban w kolejnosci przeplywu
 export const KANBAN_COLUMNS: TaskStatus[] = ["TODO", "IN_PROGRESS", "REVIEW", "BLOCKED", "DONE"];
 
+/// Rodzaj pozycji na liscie zadan. Spotkanie i call maja date (zwykle z godzinami od-do).
+export const TASK_KINDS = ["TASK", "MEETING", "CALL"] as const;
+export type TaskKind = (typeof TASK_KINDS)[number];
+
+export const TASK_KIND_LABEL: Record<TaskKind, string> = {
+  TASK: "Zadanie",
+  MEETING: "Spotkanie",
+  CALL: "Call",
+};
+
 export const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const;
 export type Priority = (typeof PRIORITIES)[number];
 

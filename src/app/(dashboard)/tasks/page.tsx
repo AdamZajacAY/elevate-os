@@ -3,6 +3,7 @@ import { requireModule } from "@/server/session";
 import { canRead, projectScopeWhere, taskScopeWhere } from "@/lib/rbac";
 import { TasksView } from "@/components/TasksView";
 import { CRM_FILTER } from "@/lib/tasks";
+import { TASK_KINDS } from "@/lib/domain";
 
 export const metadata = { title: "Zadania — ELEVATE OS" };
 export const dynamic = "force-dynamic";
@@ -10,10 +11,10 @@ export const dynamic = "force-dynamic";
 export default async function TasksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ widok?: string; projekt?: string }>;
+  searchParams: Promise<{ widok?: string; projekt?: string; rodzaj?: string }>;
 }) {
   const user = await requireModule("tasks");
-  const { widok, projekt } = await searchParams;
+  const { widok, projekt, rodzaj } = await searchParams;
 
   // Jedna regula widocznosci dla zadan projektowych i sprzedazowych (CRM):
   // konsultant widzi zadania swoich projektow oraz te, przy ktorych pracuje.
@@ -29,10 +30,14 @@ export default async function TasksPage({
       select: {
         id: true,
         code: true,
+        kind: true,
         title: true,
         status: true,
         priority: true,
+        startAt: true,
         dueDate: true,
+        hasTime: true,
+        location: true,
         estimatedHours: true,
         actualHours: true,
         assigneeId: true,
@@ -65,10 +70,14 @@ export default async function TasksPage({
       tasks={tasks.map((t) => ({
         id: t.id,
         code: t.code,
+        kind: t.kind,
         title: t.title,
         status: t.status,
         priority: t.priority,
+        startAt: t.startAt ? t.startAt.toISOString() : null,
         dueDate: t.dueDate ? t.dueDate.toISOString() : null,
+        hasTime: t.hasTime,
+        location: t.location,
         estimatedHours: t.estimatedHours,
         actualHours: t.actualHours,
         assigneeId: t.assigneeId,
@@ -88,6 +97,7 @@ export default async function TasksPage({
       canOpenClients={canRead(user.role, "crm")}
       initialView={view}
       initialProjectId={projekt ?? ""}
+      initialKind={rodzaj && (TASK_KINDS as readonly string[]).includes(rodzaj) ? rodzaj : ""}
     />
   );
 }

@@ -13,18 +13,25 @@ import {
   type TaskStatus,
   labelOf,
 } from "@/lib/domain";
-import { formatDate, formatHours } from "@/lib/format";
+import { formatHours } from "@/lib/format";
 import { CRM_FILTER, isOverdue } from "@/lib/tasks";
 import { OverdueBadge, OVERDUE_CARD } from "@/components/tasks/Overdue";
+import { TaskKindTag } from "@/components/tasks/TaskKind";
+import { WhenLines } from "@/components/tasks/When";
 import { NewTaskDialog } from "@/components/NewTaskDialog";
 
 export type TaskRow = {
   id: string;
   code: string;
+  /** TASK | MEETING | CALL */
+  kind: string;
   title: string;
   status: string;
   priority: string;
+  startAt: string | null;
   dueDate: string | null;
+  hasTime: boolean;
+  location: string | null;
   estimatedHours: number | null;
   actualHours: number;
   assigneeId: string | null;
@@ -48,6 +55,22 @@ const VIEW_LABEL: Record<View, string> = {
   moje: "Moje zadania",
 };
 
+/** "1 pozycja", "3 pozycje", "5 pozycji", "22 pozycje". */
+function itemsWord(n: number): string {
+  if (n === 1) return "pozycja";
+  const last = n % 10;
+  const lastTwo = n % 100;
+  return last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "pozycje" : "pozycji";
+}
+
+/** Filtr rodzaju — wartosci jak w bazie, w adresie jako `rodzaj`. */
+const KIND_FILTER: { value: string; label: string }[] = [
+  { value: "", label: "Wszystkie rodzaje" },
+  { value: "TASK", label: "Zadania" },
+  { value: "MEETING", label: "Spotkania" },
+  { value: "CALL", label: "Calle" },
+];
+
 export function TasksView({
   tasks,
   projects,
@@ -56,6 +79,7 @@ export function TasksView({
   canOpenClients,
   initialView,
   initialProjectId,
+  initialKind,
 }: {
   tasks: TaskRow[];
   projects: { id: string; code: string; name: string }[];
@@ -65,10 +89,12 @@ export function TasksView({
   canOpenClients: boolean;
   initialView: View;
   initialProjectId: string;
+  initialKind: string;
 }) {
   const router = useRouter();
   const [view, setView] = useState<View>(initialView);
   const [projectId, setProjectId] = useState(initialProjectId);
+  const [kind, setKind] = useState(initialKind);
   const [rows, setRows] = useState(tasks);
 
   // `router.refresh()` przerysowuje komponent serwerowy, ale React zachowuje stan
@@ -82,6 +108,7 @@ export function TasksView({
     let out = rows;
     if (projectId === CRM_FILTER) out = out.filter((t) => t.projectId === null);
     else if (projectId) out = out.filter((t) => t.projectId === projectId);
+    if (kind) out = out.filter((t) => t.kind === kind);
     // "Moje" = odpowiadam za zadanie albo przy nim wspolpracuje.
     if (view === "moje") {
       out = out.filter(
@@ -89,7 +116,7 @@ export function TasksView({
       );
     }
     return out;
-  }, [rows, projectId, view, currentUserId]);
+  }, [rows, projectId, kind, view, currentUserId]);
   const overdueCount = visible.filter((t) => isOverdue(t.dueDate, t.status)).length;
 
   /**
@@ -97,10 +124,11 @@ export function TasksView({
    * przeladowuje liste z serwera (serwer filtruje po `projekt`, wiec bez tego
    * powrot do "wszystkich" pokazywal tylko zadania poprzednio wybranego projektu).
    */
-  function syncUrl(nextView: View, nextProjectId: string) {
+  function syncUrl(nextView: View, nextProjectId: string, nextKind: string = kind) {
     const params = new URLSearchParams();
     if (nextView !== "kanban") params.set("widok", nextView);
     if (nextProjectId) params.set("projekt", nextProjectId);
+    if (nextKind) params.set("rodzaj", nextKind);
     const query = params.toString();
     router.replace(query ? `/tasks?${query}` : "/tasks", { scroll: false });
   }
@@ -139,7 +167,7 @@ export function TasksView({
             Zadania
           </h1>
           <p className="mt-1 text-[13.5px] text-ink-soft">
-            {visible.length} {visible.length === 1 ? "zadanie" : "zadań"} w tym widoku
+            {visible.length} {itemsWord(visible.length)} w tym widoku
             {overdueCount > 0 && (
               <span className="font-semibold text-crit"> · {overdueCount} po terminie</span>
             )}
@@ -192,6 +220,22 @@ export function TasksView({
               ))}
             </optgroup>
           )}
+        </select>
+
+        <select
+          value={kind}
+          onChange={(e) => {
+            setKind(e.target.value);
+            syncUrl(view, projectId, e.target.value);
+          }}
+          aria-label="Rodzaj"
+          className={selectClass}
+        >
+          {KIND_FILTER.map((k) => (
+            <option key={k.value} value={k.value}>
+              {k.label}
+            </option>
+          ))}
         </select>
       </div>
 
@@ -281,16 +325,19 @@ function PeopleLabel({ task, currentUserId }: { task: TaskRow; currentUserId: st
   const helping = task.assigneeId !== currentUserId && task.collaboratorIds.includes(currentUserId);
   return (
     <span
-      className="min-w-0 truncate text-muted"
+      className="flex min-w-0 items-baseline gap-1 text-muted"
       title={
         task.collaboratorNames.length > 0
           ? `Współpracują: ${task.collaboratorNames.join(", ")}`
           : undefined
       }
     >
-      {task.assigneeName ?? "nieprzypisane"}
-      {task.collaboratorNames.length > 0 && ` +${task.collaboratorNames.length}`}
-      {helping && <span className="ml-1 font-semibold text-accent">· współpraca</span>}
+      {/* Obcina sie samo nazwisko — "+N" i "wspolpraca" zostaja widoczne. */}
+      <span className="min-w-0 truncate">{task.assigneeName ?? "nieprzypisane"}</span>
+      {task.collaboratorNames.length > 0 && (
+        <span className="shrink-0">+{task.collaboratorNames.length}</span>
+      )}
+      {helping && <span className="shrink-0 font-semibold text-accent">· współpraca</span>}
     </span>
   );
 }
@@ -307,11 +354,13 @@ function KanbanBoard({
   canOpenClients: boolean;
 }) {
   return (
-    <div className="grid gap-3 overflow-x-auto md:grid-cols-3 xl:grid-cols-5">
+    // Sciezki z minimum, nie `grid-cols-5` (minmax(0,1fr)): przy 1280 px piec kolumn
+    // po 220 px sie nie miescilo i karty nachodzily na sasiednie kolumny.
+    <div className="grid gap-3 overflow-x-auto md:grid-cols-[repeat(3,minmax(200px,1fr))] xl:grid-cols-[repeat(5,minmax(176px,1fr))]">
       {KANBAN_COLUMNS.map((column) => {
         const columnTasks = tasks.filter((t) => t.status === column);
         return (
-          <div key={column} className="min-w-[220px]">
+          <div key={column} className="min-w-0">
             <div className="mb-2 flex items-center justify-between px-1">
               <span className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
                 {TASK_STATUS_LABEL[column]}
@@ -370,15 +419,18 @@ function TaskCard({
       >
         {task.title}
       </Link>
-      {overdue && (
-        <div className="mt-1.5">
-          <OverdueBadge dueDate={task.dueDate} />
+      {(task.kind !== "TASK" || overdue) && (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <TaskKindTag kind={task.kind} />
+          {overdue && <OverdueBadge dueDate={task.dueDate} />}
         </div>
       )}
-      <div className="mt-2 flex items-center justify-between gap-2 text-[11px]">
+      <div className="mt-2 flex items-end justify-between gap-2 text-[11px]">
         <PeopleLabel task={task} currentUserId={currentUserId} />
-        <span className={`shrink-0 font-mono ${overdue ? "font-semibold text-crit" : "text-muted"}`}>
-          {task.dueDate ? formatDate(task.dueDate) : "—"}
+        <span
+          className={`shrink-0 text-right font-mono ${overdue ? "font-semibold text-crit" : "text-muted"}`}
+        >
+          <WhenLines startAt={task.startAt} dueDate={task.dueDate} hasTime={task.hasTime} empty="—" />
         </span>
       </div>
       <select
@@ -420,7 +472,7 @@ function TaskList({
             <th className="px-4 py-3">Priorytet</th>
             <th className="px-4 py-3">Status</th>
             {showHours && <th className="px-4 py-3">Godziny</th>}
-            <th className="px-4 py-3">Termin</th>
+            <th className="px-4 py-3">Kiedy</th>
           </tr>
         </thead>
         <tbody>
@@ -438,22 +490,25 @@ function TaskList({
                     {task.code}
                   </Link>
                 </td>
-                <td className="min-w-[220px] px-4 py-2.5">
+                <td className="min-w-[200px] px-4 py-2.5">
                   <Link href={`/tasks/${task.id}`} className="text-ink hover:text-accent">
                     {task.title}
                   </Link>
-                  {/* Etykieta przy tytule, nie w kolumnie terminu — ta bywa poza ekranem
+                  {/* Etykiety przy tytule, nie w kolumnie terminu — ta bywa poza ekranem
                       przy przewijanej tabeli, a stan ma byc widoczny od razu. */}
-                  {overdue && (
-                    <span className="mt-1 block">
-                      <OverdueBadge dueDate={task.dueDate} />
+                  {(task.kind !== "TASK" || overdue) && (
+                    <span className="mt-1 flex flex-wrap gap-1.5">
+                      <TaskKindTag kind={task.kind} />
+                      {overdue && <OverdueBadge dueDate={task.dueDate} />}
                     </span>
                   )}
                 </td>
-                <td className="max-w-[200px] px-4 py-2.5">
+                <td className="max-w-[180px] px-4 py-2.5">
                   <ContextLabel task={task} canOpenClients={canOpenClients} />
                 </td>
-                <td className="px-4 py-2.5 text-ink-soft">
+                {/* Szerokosc ograniczona — nazwisko z "+1" bez zawijania rozpychalo tabele
+                    i kolumna "Kiedy" wypadala poza ekran przy 1280 px. */}
+                <td className="max-w-[160px] px-4 py-2.5 text-ink-soft">
                   <PeopleLabel task={task} currentUserId={currentUserId} />
                 </td>
                 <td className="px-4 py-2.5">
@@ -477,7 +532,7 @@ function TaskList({
                     overdue ? "font-semibold text-crit" : "text-muted"
                   }`}
                 >
-                  {formatDate(task.dueDate)}
+                  <WhenLines startAt={task.startAt} dueDate={task.dueDate} hasTime={task.hasTime} empty="—" />
                 </td>
               </tr>
             );

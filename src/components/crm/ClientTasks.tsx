@@ -8,9 +8,10 @@ import { Pill, priorityTone } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { readError } from "@/components/crm/Dialog";
 import { PRIORITY_LABEL, TASK_STATUS_LABEL, labelOf } from "@/lib/domain";
-import { formatDate } from "@/lib/format";
-import { CRM_FILTER, isOverdue } from "@/lib/tasks";
+import { CRM_FILTER, isOverdue, isScheduledKind } from "@/lib/tasks";
 import { OverdueBadge, OVERDUE_ROW } from "@/components/tasks/Overdue";
+import { TaskKindIcon } from "@/components/tasks/TaskKind";
+import { WhenLines } from "@/components/tasks/When";
 import {
   CrmTaskDialog,
   type CrmTaskContext,
@@ -20,22 +21,42 @@ import {
 export type CrmTaskRow = {
   id: string;
   code: string;
+  kind: string;
   title: string;
   status: string;
   priority: string;
+  startAt: string | null;
   dueDate: string | null;
+  hasTime: boolean;
+  location: string | null;
+  contactName: string | null;
   assigneeName: string | null;
   collaboratorNames: string[];
   opportunityId: string | null;
   opportunityTitle: string | null;
 };
 
+/** "1 otwarte", "3 otwarte", "5 otwartych". */
+function openWord(n: number): string {
+  const last = n % 10;
+  const lastTwo = n % 100;
+  if (n === 1) return "otwarte";
+  return last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "otwarte" : "otwartych";
+}
+
+/** Kiedy liczy sie do kolejnosci: spotkanie wg poczatku, zadanie wg terminu ("do"). */
+function sortKey(t: CrmTaskRow): string | null {
+  return isScheduledKind(t.kind) ? (t.startAt ?? t.dueDate) : t.dueDate;
+}
+
 /** Otwarte wg terminu (bez terminu na koncu), zamkniete od najswiezszych. */
 function byDue(a: CrmTaskRow, b: CrmTaskRow): number {
-  if (!a.dueDate && !b.dueDate) return 0;
-  if (!a.dueDate) return 1;
-  if (!b.dueDate) return -1;
-  return a.dueDate.localeCompare(b.dueDate);
+  const ka = sortKey(a);
+  const kb = sortKey(b);
+  if (!ka && !kb) return 0;
+  if (!ka) return 1;
+  if (!kb) return -1;
+  return ka.localeCompare(kb);
 }
 
 /**
@@ -57,12 +78,14 @@ export function ClientTasks({
   const router = useRouter();
   const [rows, setRows] = useState(tasks);
   useEffect(() => setRows(tasks), [tasks]);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  /** Rodzaj pozycji, z ktorym otwarto okno — null = zamkniete. */
+  const [dialogKind, setDialogKind] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const open = rows.filter((t) => t.status !== "DONE").sort(byDue);
   const done = rows.filter((t) => t.status === "DONE");
   const overdueCount = open.filter((t) => isOverdue(t.dueDate, t.status)).length;
+  const meetingsCount = open.filter((t) => isScheduledKind(t.kind)).length;
 
   /** Odhaczenie zadania wprost z listy — optymistycznie, z cofnieciem przy odmowie. */
   async function toggleDone(task: CrmTaskRow) {
@@ -86,6 +109,7 @@ export function ClientTasks({
   function renderRow(t: CrmTaskRow) {
     const overdue = isOverdue(t.dueDate, t.status);
     const isDone = t.status === "DONE";
+    const scheduled = isScheduledKind(t.kind);
     return (
       <li
         key={t.id}
@@ -100,6 +124,12 @@ export function ClientTasks({
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {scheduled && (
+              <span className="text-accent" title={t.kind === "CALL" ? "Call" : "Spotkanie"}>
+                <TaskKindIcon kind={t.kind} />
+                <span className="sr-only">{t.kind === "CALL" ? "Call:" : "Spotkanie:"}</span>
+              </span>
+            )}
             <Link
               href={`/tasks/${t.id}`}
               className={`min-w-0 text-[13.5px] hover:text-accent ${isDone ? "text-muted line-through" : "text-ink"}`}
@@ -108,6 +138,13 @@ export function ClientTasks({
             </Link>
             {overdue && <OverdueBadge dueDate={t.dueDate} />}
           </div>
+          {scheduled && (t.contactName || t.location) && (
+            <p className="mt-0.5 truncate text-[12px] text-ink-soft">
+              {t.contactName && <>z: {t.contactName}</>}
+              {t.contactName && t.location && " · "}
+              {t.location}
+            </p>
+          )}
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-muted">
             <span className="font-mono text-[10.5px]">{t.code}</span>
             {t.opportunityTitle && (
@@ -133,8 +170,10 @@ export function ClientTasks({
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           <Pill tone={priorityTone(t.priority)}>{labelOf(PRIORITY_LABEL, t.priority)}</Pill>
-          <span className={`font-mono text-[11px] ${overdue ? "font-semibold text-crit" : "text-muted"}`}>
-            {t.dueDate ? formatDate(t.dueDate) : "bez terminu"}
+          <span
+            className={`text-right font-mono text-[11px] ${overdue ? "font-semibold text-crit" : scheduled && !isDone ? "text-ink-soft" : "text-muted"}`}
+          >
+            <WhenLines startAt={t.startAt} dueDate={t.dueDate} hasTime={t.hasTime} />
           </span>
         </div>
       </li>
@@ -144,26 +183,40 @@ export function ClientTasks({
   return (
     <Card>
       <CardHeader
-        title="Zadania"
+        title="Zadania i spotkania"
         subtitle={
           open.length === 0
             ? "Nic otwartego"
-            : `${open.length} otwartych${overdueCount > 0 ? ` · ${overdueCount} po terminie` : ""}`
+            : `${open.length} ${openWord(open.length)}${meetingsCount > 0 ? ` · spotkania i calle: ${meetingsCount}` : ""}${overdueCount > 0 ? ` · ${overdueCount} po terminie` : ""}`
         }
         action={
-          <span className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5">
-            <Link href={`/tasks?projekt=${CRM_FILTER}&widok=lista`} className="text-[12.5px] font-semibold text-accent">
-              Wszystkie zadania CRM →
-            </Link>
-            <button
-              onClick={() => setDialogOpen(true)}
-              className="rounded-lg bg-accent-deep px-3 py-1.5 text-[12.5px] font-bold text-white hover:opacity-90"
-            >
-              Dodaj zadanie
-            </button>
-          </span>
+          <Link
+            href={`/tasks?projekt=${CRM_FILTER}&widok=lista`}
+            className="whitespace-nowrap text-[12.5px] font-semibold text-accent"
+          >
+            Wszystkie w CRM →
+          </Link>
         }
       />
+
+      {/* Trzy przyciski w osobnym pasku, nie w naglowku — na telefonie sciskaly tytul karty. */}
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
+        <span className="mr-1 font-mono text-[10.5px] uppercase tracking-wider text-muted">Dodaj</span>
+        {(["TASK", "MEETING", "CALL"] as const).map((k) => (
+          <button
+            key={k}
+            onClick={() => setDialogKind(k)}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-bold ${
+              k === "TASK"
+                ? "bg-accent-deep text-white hover:opacity-90"
+                : "border border-border text-ink-soft hover:border-accent hover:text-accent"
+            }`}
+          >
+            <TaskKindIcon kind={k} />
+            {k === "TASK" ? "Zadanie" : k === "MEETING" ? "Spotkanie" : "Call"}
+          </button>
+        ))}
+      </div>
 
       {error && (
         <p className="mx-3 mt-3 rounded-lg border border-crit bg-crit-soft px-3 py-2 text-[13px] text-crit">
@@ -174,8 +227,8 @@ export function ClientTasks({
       <div className="p-3">
         {open.length === 0 ? (
           <EmptyState
-            title="Brak otwartych zadań"
-            hint="Dodaj zadanie — trafi do opiekuna klienta albo szansy i na jego listę „Moje zadania”."
+            title="Brak otwartych zadań i spotkań"
+            hint="Dodaj zadanie, spotkanie albo call — trafi do opiekuna klienta albo szansy i na jego listę „Moje zadania”."
           />
         ) : (
           <ul className="space-y-1">{open.map(renderRow)}</ul>
@@ -191,14 +244,15 @@ export function ClientTasks({
         )}
       </div>
 
-      {dialogOpen && (
+      {dialogKind && (
         <CrmTaskDialog
           context={context}
+          defaultKind={dialogKind}
           users={users}
           currentUser={currentUser}
-          onClose={() => setDialogOpen(false)}
+          onClose={() => setDialogKind(null)}
           onCreated={() => {
-            setDialogOpen(false);
+            setDialogKind(null);
             router.refresh();
           }}
         />

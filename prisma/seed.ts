@@ -683,6 +683,14 @@ async function main() {
     createdById: string;
     due: number;
     collaborators?: string[];
+    /** Spotkanie / call: rodzaj, godzina startu i dlugosc; bez `hour` — caly dzien. */
+    kind?: "MEETING" | "CALL";
+    hour?: number;
+    minutes?: number;
+    /** Zadanie "od-do": ile dni przed terminem sie zaczyna. */
+    startOffset?: number;
+    location?: string;
+    withContact?: boolean;
   };
   const crmTaskSpecs: CrmTaskSpec[] = [
     { client: 0, opportunity: "Optymalizacja PIM NordicHome", title: "Dopytać o decyzję w sprawie oferty PIM", status: "TODO", priority: "HIGH", assigneeId: partnerId, createdById: partnerId, due: -3, collaborators: [consultantId] },
@@ -693,6 +701,12 @@ async function main() {
     { client: 3, opportunity: "Audyt kanału B2B Formatec", title: "Wysłać agendę konsultacji", status: "TODO", priority: "MEDIUM", assigneeId: partnerId, createdById: adminId, due: 1 },
     { client: 2, title: "Zadzwonić po decyzję zarządu w sprawie opieki", status: "TODO", priority: "CRITICAL", assigneeId: adminId, createdById: adminId, due: -1 },
     { client: 2, opportunity: "Stała opieka Trailmark po wdrożeniu", title: "Wysłać podsumowanie spotkania otwierającego", status: "DONE", priority: "MEDIUM", assigneeId: partnerId, createdById: partnerId, due: -12 },
+    // Spotkania i calle (migracja 6) oraz zadanie z zakresem od-do.
+    { client: 0, opportunity: "Optymalizacja PIM NordicHome", kind: "MEETING", title: "Prezentacja oferty PIM u klienta", status: "TODO", priority: "HIGH", assigneeId: partnerId, createdById: partnerId, due: 2, hour: 10, minutes: 90, location: "Biuro NordicHome, Gdańsk", withContact: true, collaborators: [consultantId] },
+    { client: 1, opportunity: "Ekspansja VitaPharm na rynek DACH", kind: "CALL", title: "Dopytać o budżet na wariant DACH", status: "TODO", priority: "MEDIUM", assigneeId: partnerId, createdById: partnerId, due: 0, hour: 15, minutes: 30, withContact: true },
+    { client: 3, kind: "CALL", title: "Potwierdzić termin konsultacji", status: "TODO", priority: "HIGH", assigneeId: adminId, createdById: adminId, due: -1, hour: 11, minutes: 30, withContact: true },
+    { client: 2, opportunity: "Stała opieka Trailmark po wdrożeniu", kind: "MEETING", title: "Spotkanie otwierające opiekę powdrożeniową", status: "DONE", priority: "MEDIUM", assigneeId: partnerId, createdById: partnerId, due: -13, hour: 13, minutes: 60, location: "https://meet.google.com/abc-defg-hij" },
+    { client: 1, title: "Analiza konkurencji na rynku DACH", status: "IN_PROGRESS", priority: "MEDIUM", assigneeId: partnerId, createdById: adminId, due: 6, startOffset: 4, collaborators: [consultant2Id] },
   ];
   for (const spec of crmTaskSpecs) {
     const clientId = clients[spec.client].id;
@@ -701,19 +715,44 @@ async function main() {
     const opportunity = spec.opportunity
       ? await prisma.opportunity.findFirst({ where: { clientId, title: spec.opportunity }, select: { id: true } })
       : null;
+    const contact = spec.withContact
+      ? await prisma.clientContact.findFirst({
+          where: { clientId, anonymizedAt: null },
+          orderBy: [{ isPrimary: "desc" }, { fullName: "asc" }],
+          select: { id: true, phone: true },
+        })
+      : null;
+    // Godziny w czasie lokalnym maszyny, na ktorej idzie seed (zespol jest w Polsce).
+    let startAt: Date | null = spec.startOffset ? at(spec.due - spec.startOffset) : null;
+    let dueDate = at(spec.due);
+    const hasTime = spec.hour !== undefined;
+    if (hasTime) {
+      startAt = new Date(dueDate);
+      startAt.setHours(spec.hour!, 0, 0, 0);
+      dueDate = new Date(startAt.getTime() + (spec.minutes ?? 60) * 60_000);
+    } else {
+      // Bez godzin API zapisuje sam dzien (polnoc UTC) — seed robi to samo.
+      dueDate = new Date(dueDate.toISOString().slice(0, 10));
+      startAt = spec.kind ? dueDate : startAt && new Date(startAt.toISOString().slice(0, 10));
+    }
     const counter = await prisma.counter.update({ where: { key: "ZAD" }, data: { value: { increment: 1 } } });
     await prisma.task.create({
       data: {
         code: `ZAD-${String(counter.value).padStart(4, "0")}`,
         clientId,
         opportunityId: opportunity?.id ?? null,
+        kind: spec.kind ?? "TASK",
         title: spec.title,
         status: spec.status,
         priority: spec.priority,
         assigneeId: spec.assigneeId,
         createdById: spec.createdById,
-        dueDate: at(spec.due),
-        completedAt: spec.status === "DONE" ? at(spec.due) : null,
+        startAt,
+        dueDate,
+        hasTime,
+        location: spec.location ?? (spec.kind === "CALL" ? contact?.phone ?? null : null),
+        contactId: contact?.id ?? null,
+        completedAt: spec.status === "DONE" ? dueDate : null,
         collaborators: { create: (spec.collaborators ?? []).map((userId) => ({ userId })) },
       },
     });

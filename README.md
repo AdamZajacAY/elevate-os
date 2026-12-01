@@ -178,13 +178,39 @@ w **Moich zadaniach** wykonawcy oraz współpracowników — nie ma drugiej list
   z nim jako współpracownikiem) ma u siebie — z nazwą klienta bez linku.
 - Na zadaniu sprzedażowym **nie rejestruje się czasu** — wpis czasu jest kosztem projektu
   (rentowność). Terminowość w Finansach liczy tylko zadania projektowe; wskaźnik KPI
-  „Terminowość zadań” obejmuje oba rodzaje.
+  „Terminowość zadań” obejmuje oba rodzaje (bez spotkań i calli — patrz niżej).
 - Punkt notatki ze spotkania z klientem może trafić do projektu **albo** jako zadanie CRM
   u tego klienta.
 - **Po terminie = czerwone podświetlenie** wiersza/karty (klasy `task-overdue` w
   `globals.css`) zawsze z etykietą „po terminie · N dni” — na tablicy, w liście, w Moich
   zadaniach, na pulpicie, karcie projektu, karcie klienta i w pipeline (licznik na szansie).
   Termin „dziś” jeszcze nie jest po terminie.
+
+### Spotkania, calle i terminy od–do — poza specyfikacją v1.0 (listopad 2026)
+Spotkanie i call to **rodzaj zadania** (`Task.kind`: `TASK` | `MEETING` | `CALL`, migracja
+`6_spotkania_calle`), nie osobny moduł — dzięki temu trafiają do tych samych list, „Moich zadań”,
+filtrów, powiadomień i czerwonego wyróżnienia po terminie.
+
+- **Termin od–do**: `startAt` („od”) + `dueDate` („do” / termin / koniec spotkania) + `hasTime`.
+  Bez godzin zapisuje się sam dzień (północ UTC dnia w strefie Europe/Warsaw — API normalizuje).
+  Spotkanie i call zawsze mają datę; „od” nie może być po „do” — pilnują tego API (422) i
+  ograniczenia `CHECK` w bazie. Wspólne reguły w [`src/lib/tasks.ts`](src/lib/tasks.ts)
+  (`timingError`, `formatWhen`, `whenParts`), pola formularza w
+  [`TaskTimingFields.tsx`](src/components/tasks/TaskTimingFields.tsx).
+- **Strefa czasowa**: daty i godziny formatuje się jawnie w `Europe/Warsaw`
+  ([`src/lib/format.ts`](src/lib/format.ts)) — serwer na Renderze działa w UTC i bez tego
+  spotkanie o 10:00 pokazywałby jako 9:00. Liczenie dni do terminu też idzie w tej strefie.
+- **Z kim i gdzie**: osoba kontaktowa klienta (`contactId`, tylko zadania CRM, kontakt musi
+  należeć do tego klienta i nie być zanonimizowany) oraz miejsce / link / numer (`location`).
+  Konsultant prowadzący call widzi dane swojej osoby kontaktowej, ale listę kontaktów klienta
+  (zmiana „z kim”) tylko ktoś z dostępem do CRM.
+- **Odbyte spotkanie lub call = kontakt z klientem**: odhaczenie (albo dodanie od razu jako
+  „już się odbyło”) przesuwa `Client.lastContactAt` — tylko do przodu, nigdy w przyszłość.
+- **Kalendarz**: spotkania i calle, w których ktoś uczestniczy (prowadzący albo uczestnik
+  z zespołu), są w jego feedzie iCal i synchronizacji Google — z godzinami od–do i miejscem.
+  Celowo nie „wszystko, co widzi” — kalendarz Administratora nie jest kalendarzem całej firmy.
+- Spotkania i calle **nie liczą się do terminowości** (KPI, Finanse, pulpit) — spotkanie
+  odhaczone dzień później to nie spóźniona dostawa.
 
 ### Dashboard finansowy (spec 04) — Faza 3
 [`src/server/services/finance.ts`](src/server/services/finance.ts):

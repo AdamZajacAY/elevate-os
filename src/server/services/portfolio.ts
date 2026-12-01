@@ -34,10 +34,13 @@ export async function getDashboardData(userId: string, role: Role) {
       select: {
         id: true,
         code: true,
+        kind: true,
         title: true,
         status: true,
         priority: true,
+        startAt: true,
         dueDate: true,
+        hasTime: true,
         assigneeId: true,
         project: { select: { id: true, code: true, name: true } },
         client: { select: { name: true } },
@@ -107,6 +110,8 @@ export async function getOnTimeRatio(userId: string, role: Role): Promise<number
       completedAt: { not: null },
       dueDate: { not: null },
       projectId: { not: null },
+      // Spotkanie odhaczone dzien pozniej to nie spozniona dostawa.
+      kind: "TASK",
       project: scope,
     },
     select: { dueDate: true, completedAt: true },

@@ -319,6 +319,8 @@ export async function getTimeliness(): Promise<Timeliness> {
         completedAt: { not: null },
         dueDate: { not: null },
         projectId: { not: null },
+        // Spotkania i calle nie sa praca z terminem dostawy.
+        kind: "TASK",
       },
       select: { dueDate: true, completedAt: true },
     }),
@@ -327,7 +329,7 @@ export async function getTimeliness(): Promise<Timeliness> {
       select: { dueDate: true, completedAt: true },
     }),
     prisma.task.count({
-      where: { status: { not: "DONE" }, dueDate: { lt: now }, projectId: { not: null } },
+      where: { status: { not: "DONE" }, dueDate: { lt: now }, projectId: { not: null }, kind: "TASK" },
     }),
     prisma.milestone.count({ where: { completedAt: null, dueDate: { lt: now } } }),
   ]);

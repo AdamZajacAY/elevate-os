@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import type { Role } from "@/lib/domain";
 import { projectScopeWhere } from "@/lib/rbac";
+import { DEFAULT_DURATION_MIN } from "@/lib/tasks";
+import type { TaskKind } from "@/lib/domain";
 
 /**
  * Kalendarz (spec 09) — "spotkania z klientem i kamienie milowe widoczne poza
@@ -43,11 +45,88 @@ function fold(line: string): string {
   return chunks.join("\r\n");
 }
 
+/** Spotkania i calle z przeszlosci trzymamy w kalendarzu przez kwartal — starsze tylko zasmiecaja feed. */
+const SCHEDULED_HISTORY_DAYS = 90;
+
+export type ScheduledTaskEvent = {
+  id: string;
+  summary: string;
+  description: string;
+  location: string | null;
+  start: Date;
+  end: Date;
+  allDay: boolean;
+};
+
+/**
+ * Spotkania i calle, w ktorych uzytkownik bierze udzial (wykonawca albo wspolpracownik).
+ * Celowo nie "wszystko, co widzi" — kalendarz Administratora nie ma byc kalendarzem calej firmy.
+ * Wspolne dla feedu iCal i synchronizacji z Google.
+ */
+export async function collectScheduledTasks(userId: string): Promise<ScheduledTaskEvent[]> {
+  const since = new Date(Date.now() - SCHEDULED_HISTORY_DAYS * 86_400_000);
+  const tasks = await prisma.task.findMany({
+    where: {
+      kind: { in: ["MEETING", "CALL"] },
+      dueDate: { gte: since },
+      OR: [{ assigneeId: userId }, { collaborators: { some: { userId } } }],
+    },
+    select: {
+      id: true,
+      code: true,
+      title: true,
+      kind: true,
+      status: true,
+      startAt: true,
+      dueDate: true,
+      hasTime: true,
+      location: true,
+      description: true,
+      project: { select: { code: true, name: true } },
+      client: { select: { name: true } },
+      opportunity: { select: { title: true } },
+      contact: { select: { fullName: true, phone: true, email: true } },
+      assignee: { select: { fullName: true } },
+    },
+  });
+
+  const base = process.env.AUTH_URL ?? "http://localhost:3002";
+  return tasks.map((t) => {
+    const end = t.dueDate!; // spotkanie i call zawsze maja date (CHECK w bazie)
+    let start = t.startAt ?? end;
+    // Call bez godziny konca — blok domyslnej dlugosci, zeby bylo go widac w siatce dnia.
+    if (t.hasTime && start.getTime() === end.getTime()) {
+      start = new Date(end.getTime() - DEFAULT_DURATION_MIN[t.kind as TaskKind] * 60_000);
+    }
+    const context = t.project ? `${t.project.code} — ${t.project.name}` : (t.client?.name ?? "");
+    const contact = t.contact
+      ? [`Z kim: ${t.contact.fullName}`, t.contact.phone, t.contact.email].filter(Boolean).join(" · ")
+      : null;
+    return {
+      id: t.id,
+      summary: `${t.status === "DONE" ? "✓ " : ""}${t.kind === "CALL" ? "Call" : "Spotkanie"}: ${t.title}`,
+      description: [
+        [context, t.opportunity ? `szansa: ${t.opportunity.title}` : null].filter(Boolean).join(" · "),
+        contact,
+        t.assignee ? `Prowadzi: ${t.assignee.fullName}` : null,
+        t.description,
+        `${t.code}: ${base}/tasks/${t.id}`,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      location: t.location,
+      start,
+      end,
+      allDay: !t.hasTime,
+    };
+  });
+}
+
 export async function buildCalendar(userId: string, role: Role): Promise<string> {
   const scope = projectScopeWhere(role, userId);
   const now = new Date();
 
-  const [milestones, meetings, deadlines] = await Promise.all([
+  const [milestones, meetings, deadlines, scheduled] = await Promise.all([
     prisma.milestone.findMany({
       where: { project: scope },
       include: { project: { select: { code: true, name: true } } },
@@ -64,6 +143,7 @@ export async function buildCalendar(userId: string, role: Role): Promise<string>
       where: { ...scope, status: { not: "CLOSED" }, endDate: { not: null } },
       select: { id: true, code: true, name: true, endDate: true },
     }),
+    collectScheduledTasks(userId),
   ]);
 
   const lines: string[] = [
@@ -79,24 +159,29 @@ export async function buildCalendar(userId: string, role: Role): Promise<string>
   function pushEvent(params: {
     uid: string;
     date: Date;
+    /** Koniec; bez niego — jeden dzien albo godzina od poczatku. */
+    end?: Date;
     summary: string;
     description: string;
+    location?: string | null;
     allDay: boolean;
   }) {
     lines.push("BEGIN:VEVENT");
     lines.push(`UID:${params.uid}@elevate.adviseyou.pl`);
     lines.push(`DTSTAMP:${toIcsDateTime(now)}`);
     if (params.allDay) {
-      const next = new Date(params.date.getTime() + 86_400_000);
+      // DTEND przy wydarzeniu calodniowym jest wylaczny — dzien po ostatnim dniu.
+      const next = new Date((params.end ?? params.date).getTime() + 86_400_000);
       lines.push(`DTSTART;VALUE=DATE:${toIcsDate(params.date)}`);
       lines.push(`DTEND;VALUE=DATE:${toIcsDate(next)}`);
     } else {
-      const end = new Date(params.date.getTime() + 3_600_000);
+      const end = params.end ?? new Date(params.date.getTime() + 3_600_000);
       lines.push(`DTSTART:${toIcsDateTime(params.date)}`);
       lines.push(`DTEND:${toIcsDateTime(end)}`);
     }
     lines.push(fold(`SUMMARY:${escapeText(params.summary)}`));
     lines.push(fold(`DESCRIPTION:${escapeText(params.description)}`));
+    if (params.location) lines.push(fold(`LOCATION:${escapeText(params.location)}`));
     lines.push("END:VEVENT");
   }
 
@@ -132,6 +217,18 @@ export async function buildCalendar(userId: string, role: Role): Promise<string>
       allDay: true,
       summary: `Termin projektu: ${project.code}`,
       description: project.name,
+    });
+  }
+
+  for (const event of scheduled) {
+    pushEvent({
+      uid: `task-${event.id}`,
+      date: event.start,
+      end: event.end,
+      allDay: event.allDay,
+      summary: event.summary,
+      description: event.description,
+      location: event.location,
     });
   }
 

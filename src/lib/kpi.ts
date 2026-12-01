@@ -327,7 +327,7 @@ export const METRICS: Record<MetricKey, MetricDef> = {
   TASKS_ON_TIME: {
     label: "Terminowość zadań",
     description:
-      "Odsetek zadań zamkniętych w okresie, które zmieściły się w terminie — projektowych i sprzedażowych (CRM).",
+      "Odsetek zadań zamkniętych w okresie, które zmieściły się w terminie — projektowych i sprzedażowych (CRM). Spotkania i calle się nie liczą.",
     category: "ZESPOL",
     unit: "PERCENT",
     periodic: true,

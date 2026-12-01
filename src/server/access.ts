@@ -60,6 +60,7 @@ export const TASK_ACCESS_SELECT = {
   id: true,
   code: true,
   title: true,
+  kind: true,
   projectId: true,
   clientId: true,
   assigneeId: true,
