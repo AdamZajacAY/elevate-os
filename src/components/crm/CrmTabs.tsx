@@ -42,7 +42,7 @@ export function CrmTabs({
   return (
     <div className="space-y-5">
       <header>
-        <p className="font-mono text-[11px] uppercase tracking-wider text-accent">
+        <p className="section-label">
           Relacje z klientami
         </p>
         <h1 className="mt-1 font-display text-[28px] font-black tracking-tight text-ink">CRM</h1>
@@ -60,7 +60,7 @@ export function CrmTabs({
           <button
             key={t}
             onClick={() => switchTab(t)}
-            className={`rounded-[6px] px-4 py-1.5 text-[13px] font-semibold capitalize transition-colors ${
+            className={`px-4 py-1.5 text-[13px] font-semibold capitalize transition-colors ${
               tab === t ? "bg-accent-soft text-accent" : "text-muted hover:text-ink"
             }`}
           >

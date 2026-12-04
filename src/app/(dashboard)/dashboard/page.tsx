@@ -28,7 +28,7 @@ export default async function DashboardPage() {
   return (
     <div className="space-y-7">
       <header>
-        <p className="font-mono text-[11px] uppercase tracking-wider text-accent">Pulpit</p>
+        <p className="section-label">Pulpit</p>
         <h1 className="mt-1 font-display text-[28px] font-black tracking-tight text-ink">
           Dzień dobry, {user.fullName.split(" ")[0]}
         </h1>

@@ -285,7 +285,7 @@ export function EditTaskButton({
               <button
                 type="submit"
                 disabled={pending}
-                className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+                className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
               >
                 {pending ? "Zapisywanie…" : "Zapisz zmiany"}
               </button>

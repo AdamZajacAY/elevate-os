@@ -128,7 +128,7 @@ export function CloseOpportunityDialog({
                   key={code}
                   type="button"
                   onClick={() => toggle(code)}
-                  className={`rounded-full border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
+                  className={`border px-3 py-1.5 text-[12px] font-semibold transition-colors ${
                     active
                       ? outcome === "WON"
                         ? "border-good bg-good-soft text-good"
@@ -170,7 +170,7 @@ export function CloseOpportunityDialog({
           type="button"
           onClick={submit}
           disabled={pending || !outcome}
-          className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-40"
+          className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90 disabled:opacity-40"
         >
           {pending ? "Zapisywanie…" : "Zamknij szansę"}
         </button>

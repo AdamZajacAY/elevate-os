@@ -310,14 +310,14 @@ export function CrmTaskDialog({
               {activeCollaborators.map((id) => (
                 <li
                   key={id}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft py-0.5 pl-2.5 pr-1 text-[12px] font-semibold text-accent"
+                  className="inline-flex items-center gap-1.5 bg-accent-soft py-0.5 pl-2.5 pr-1 text-[12px] font-semibold text-accent"
                 >
                   {nameOf(id)}
                   <button
                     type="button"
                     onClick={() => setCollaborators((prev) => prev.filter((x) => x !== id))}
                     aria-label={`Usuń współpracownika ${nameOf(id)}`}
-                    className="rounded-full px-1.5 leading-none hover:bg-accent hover:text-white"
+                    className="px-1.5 leading-none hover:bg-accent hover:text-white"
                   >
                     ×
                   </button>
@@ -364,7 +364,7 @@ export function CrmTaskDialog({
           <button
             type="submit"
             disabled={pending}
-            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
           >
             {pending ? "Zapisywanie…" : `Dodaj ${taskKindNoun(kind)}`}
           </button>

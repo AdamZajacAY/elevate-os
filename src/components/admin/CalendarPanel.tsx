@@ -73,7 +73,7 @@ export function CalendarPanel() {
           <button
             onClick={copy}
             disabled={!token}
-            className="rounded-lg bg-accent-deep px-3.5 py-2 text-[12.5px] font-bold text-white hover:opacity-90 disabled:opacity-40"
+            className="rounded-lg bg-accent-deep px-3.5 py-2 text-[12.5px] font-bold text-on-accent hover:opacity-90 disabled:opacity-40"
           >
             {copied ? "Skopiowano" : "Kopiuj adres"}
           </button>

@@ -9,7 +9,7 @@ import { daysOverdue } from "@/lib/tasks";
 export function OverdueBadge({ dueDate }: { dueDate: string | Date | null }) {
   const days = daysOverdue(dueDate);
   return (
-    <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-crit px-2 py-0.5 text-[10px] font-bold text-surface">
+    <span className="inline-flex shrink-0 items-center whitespace-nowrap bg-crit px-2 py-0.5 text-[10px] font-bold text-surface">
       po terminie{days > 0 ? ` · ${days} ${days === 1 ? "dzień" : "dni"}` : ""}
     </span>
   );

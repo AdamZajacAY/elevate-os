@@ -38,7 +38,7 @@ export function KpiClient({
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-wider text-accent">Cele i KPI</p>
+          <p className="section-label">Cele i KPI</p>
           <h1 className="mt-1 font-display text-[28px] font-black tracking-tight text-ink">Wyniki i cele</h1>
           <p className="mt-1 text-[13.5px] text-ink-soft">
             {kpis.filter((k) => k.isVisible).length} wskaźników na pulpicie · {activeObjectives}{" "}
@@ -56,7 +56,7 @@ export function KpiClient({
             href={`/kpi?zakladka=${t}`}
             scroll={false}
             aria-current={tab === t ? "page" : undefined}
-            className={`rounded-[6px] px-4 py-1.5 text-[13px] font-semibold transition-colors ${
+            className={`px-4 py-1.5 text-[13px] font-semibold transition-colors ${
               tab === t ? "bg-accent-soft text-accent" : "text-muted hover:text-ink"
             }`}
           >

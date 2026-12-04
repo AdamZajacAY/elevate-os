@@ -71,7 +71,7 @@ export function LoginForm({ googleEnabled }: { googleEnabled: boolean }) {
       <button
         type="submit"
         disabled={pending}
-        className="mt-5 w-full rounded-lg bg-accent-deep px-4 py-2.5 text-[14px] font-bold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+        className="mt-5 w-full rounded-lg bg-accent-deep px-4 py-2.5 text-[14px] font-bold text-on-accent transition-opacity hover:opacity-90 disabled:opacity-50"
       >
         {pending ? "Logowanie…" : "Zaloguj się"}
       </button>

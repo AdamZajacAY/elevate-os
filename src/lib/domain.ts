@@ -204,15 +204,16 @@ export const OPPORTUNITY_STAGE_HINT: Record<OpportunityStage, string> = {
 };
 
 /**
- * Kolor naglowka kolumny. Lejek idzie od chlodnego do nasyconego granatu,
+ * Kolor naglowka kolumny. Lejek idzie gradacja marki od jasnego niebieskiego
+ * do granatu (zmienne --stage-N w globals.css, odwrocone w ciemnym motywie),
  * a etapy koncowe wychodza z tej skali — zielony i czerwony — bo oznaczaja
  * rozstrzygniecie, nie kolejny krok procesu.
  */
 export const OPPORTUNITY_STAGE_COLOR: Record<OpportunityStage, string> = {
-  KONSULTACJE: "#7EA6E0",
-  OFERTA_W_PRZYGOTOWANIU: "#5F8FE0",
-  OFERTA_WYSLANA: "#3E72CC",
-  WERYFIKACJA_OFERTY: "#194A99",
+  KONSULTACJE: "var(--stage-1)",
+  OFERTA_W_PRZYGOTOWANIU: "var(--stage-2)",
+  OFERTA_WYSLANA: "var(--stage-3)",
+  WERYFIKACJA_OFERTY: "var(--stage-4)",
   ZAKUP: "var(--good)",
   ODMOWA: "var(--crit)",
 };

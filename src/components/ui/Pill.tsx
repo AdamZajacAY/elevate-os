@@ -21,7 +21,7 @@ export function Pill({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${TONE_CLASS[tone]}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-0.5 text-[10.5px] font-bold ${TONE_CLASS[tone]}`}
     >
       {dot && <span className="h-[7px] w-[7px] rounded-full bg-current" />}
       {children}

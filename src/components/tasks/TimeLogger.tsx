@@ -91,7 +91,7 @@ export function TimeLogger({ taskId, projectId }: { taskId: string; projectId: s
         <button
           type="submit"
           disabled={pending}
-          className="w-full rounded-lg bg-accent-deep px-4 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+          className="w-full rounded-lg bg-accent-deep px-4 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
         >
           {pending ? "Zapisywanie…" : "Zapisz godziny"}
         </button>

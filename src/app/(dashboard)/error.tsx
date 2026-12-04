@@ -12,7 +12,7 @@ export default function DashboardError({ reset }: { error: Error; reset: () => v
       </p>
       <button
         onClick={reset}
-        className="mt-5 rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90"
+        className="mt-5 rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90"
       >
         Spróbuj ponownie
       </button>

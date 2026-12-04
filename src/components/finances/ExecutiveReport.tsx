@@ -206,7 +206,7 @@ export function ExecutiveReport({ onClose }: { onClose: () => void }) {
           <div className="no-print flex flex-wrap gap-3 pt-1">
             <button
               onClick={exportCsv}
-              className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90"
+              className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90"
             >
               Eksport CSV
             </button>

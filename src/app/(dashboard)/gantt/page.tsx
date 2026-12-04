@@ -28,7 +28,7 @@ export default async function GanttPage() {
   return (
     <div className="space-y-6">
       <header>
-        <p className="font-mono text-[11px] uppercase tracking-wider text-accent">
+        <p className="section-label">
           Praca projektowa
         </p>
         <h1 className="mt-1 font-display text-[28px] font-black tracking-tight text-ink">

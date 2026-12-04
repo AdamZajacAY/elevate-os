@@ -160,7 +160,7 @@ export function TasksView({
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-wider text-accent">
+          <p className="section-label">
             Projekty i sprzedaż
           </p>
           <h1 className="mt-1 font-display text-[28px] font-black tracking-tight text-ink">
@@ -176,7 +176,7 @@ export function TasksView({
         <button
           onClick={() => setDialogOpen(true)}
           disabled={projects.length === 0}
-          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-white hover:opacity-90 disabled:opacity-40"
+          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90 disabled:opacity-40"
         >
           Nowe zadanie
         </button>
@@ -191,7 +191,7 @@ export function TasksView({
                 setView(v);
                 syncUrl(v, projectId);
               }}
-              className={`rounded-[6px] px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+              className={`px-3 py-1.5 text-[13px] font-semibold transition-colors ${
                 view === v ? "bg-accent-soft text-accent" : "text-muted hover:text-ink"
               }`}
             >

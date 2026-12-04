@@ -69,7 +69,7 @@ export function FinancesClient({
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-wider text-accent">
+          <p className="section-label">
             Dashboard finansowy
           </p>
           <h1 className="mt-1 font-display text-[28px] font-black tracking-tight text-ink">
@@ -81,7 +81,7 @@ export function FinancesClient({
         </div>
         <button
           onClick={() => setReportOpen(true)}
-          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-white hover:opacity-90"
+          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90"
         >
           Raport executive
         </button>
@@ -175,7 +175,7 @@ export function FinancesClient({
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`rounded-[6px] px-4 py-1.5 text-[13px] font-semibold transition-colors ${
+            className={`px-4 py-1.5 text-[13px] font-semibold transition-colors ${
               tab === t ? "bg-accent-soft text-accent" : "text-muted hover:text-ink"
             }`}
           >
@@ -377,10 +377,10 @@ export function FinancesClient({
                       {member.utilizationPct}%
                     </span>
                   </div>
-                  <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2">
+                  <div className="mt-1.5 h-2 overflow-hidden bg-surface-2">
                     <div
                       style={{ width: `${(bar / 130) * 100}%` }}
-                      className={`h-full rounded-full ${tone}`}
+                      className={`h-full ${tone}`}
                     />
                   </div>
                   <p className="mt-1 text-[11.5px] text-muted">

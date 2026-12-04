@@ -150,7 +150,7 @@ export function ClientTasks({
             {t.opportunityTitle && (
               <span
                 title={`Szansa: ${t.opportunityTitle}`}
-                className="inline-block max-w-[220px] truncate rounded-full bg-accent-soft px-2 py-px text-[10.5px] font-semibold text-accent"
+                className="inline-block max-w-[220px] truncate bg-accent-soft px-2 py-px text-[10.5px] font-semibold text-accent"
               >
                 {t.opportunityTitle}
               </span>
@@ -208,7 +208,7 @@ export function ClientTasks({
             onClick={() => setDialogKind(k)}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-bold ${
               k === "TASK"
-                ? "bg-accent-deep text-white hover:opacity-90"
+                ? "bg-accent-deep text-on-accent hover:opacity-90"
                 : "border border-border text-ink-soft hover:border-accent hover:text-accent"
             }`}
           >

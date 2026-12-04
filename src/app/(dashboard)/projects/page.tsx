@@ -46,7 +46,7 @@ export default async function ProjectsPage({
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-wider text-accent">
+          <p className="section-label">
             Praca projektowa
           </p>
           <h1 className="mt-1 font-display text-[28px] font-black tracking-tight text-ink">
@@ -61,7 +61,7 @@ export default async function ProjectsPage({
         {canCreate && (
           <Link
             href="/projects/new"
-            className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-white hover:opacity-90"
+            className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90"
           >
             Nowy projekt
           </Link>

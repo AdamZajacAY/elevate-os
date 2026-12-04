@@ -93,7 +93,7 @@ export function TaskCollaborators({
               return (
                 <li
                   key={c.id}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft py-0.5 pl-2.5 pr-1 text-[12.5px] font-semibold text-accent"
+                  className="inline-flex items-center gap-1.5 bg-accent-soft py-0.5 pl-2.5 pr-1 text-[12.5px] font-semibold text-accent"
                 >
                   {c.fullName}
                   {removable ? (
@@ -103,7 +103,7 @@ export function TaskCollaborators({
                       onClick={() => remove(c.id)}
                       title={c.id === currentUserId ? "Zrezygnuj ze współpracy" : "Odepnij"}
                       aria-label={`Odepnij współpracownika ${c.fullName}`}
-                      className="rounded-full px-1.5 leading-none hover:bg-accent hover:text-white disabled:opacity-40"
+                      className="px-1.5 leading-none hover:bg-accent hover:text-white disabled:opacity-40"
                     >
                       ×
                     </button>

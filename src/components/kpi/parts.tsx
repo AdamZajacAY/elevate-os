@@ -110,7 +110,7 @@ export function Sparkline({
             key={i}
             d={d}
             fill="none"
-            stroke="var(--accent)"
+            stroke="var(--brand)"
             strokeWidth={2}
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -121,7 +121,7 @@ export function Sparkline({
           <path
             d={dashed}
             fill="none"
-            stroke="var(--accent)"
+            stroke="var(--brand)"
             strokeWidth={2}
             strokeDasharray="3 3"
             strokeLinecap="round"
@@ -133,7 +133,7 @@ export function Sparkline({
       {/* Znacznik punktu jako element HTML — w SVG z preserveAspectRatio="none" kolo by sie rozciagnelo. */}
       {activePoint && activePoint.value !== null && active !== null && (
         <span
-          className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-accent"
+          className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface bg-brand"
           style={{ left: `${(x(active) / W) * 100}%`, top: `${(y(activePoint.value) / H) * 100}%` }}
         />
       )}
@@ -198,7 +198,7 @@ export function MiniBars({
               onMouseLeave={() => setActive(null)}
             >
               <div
-                className={`w-full rounded-t-[4px] ${d.partial ? "bg-accent/45" : "bg-accent"} ${
+                className={`w-full rounded-t-[4px] ${d.partial ? "bg-brand/45" : "bg-brand"} ${
                   active === i ? "opacity-80" : ""
                 }`}
                 style={{ height: max === 0 ? 0 : `${Math.max((d.value / max) * 100, d.value > 0 ? 2 : 0)}%` }}
@@ -245,14 +245,14 @@ export function ProgressBar({
   tone: "good" | "warn" | "crit" | "neutral";
   size?: "sm" | "md";
 }) {
-  const fill = { good: "bg-good", warn: "bg-warn", crit: "bg-crit", neutral: "bg-accent" }[tone];
+  const fill = { good: "bg-good", warn: "bg-warn", crit: "bg-crit", neutral: "bg-brand" }[tone];
   const width = Math.min(Math.max(progress ?? 0, 0), 1) * 100;
   return (
-    <div className={`relative w-full rounded-full bg-surface-2 ${size === "sm" ? "h-1.5" : "h-2.5"}`}>
-      <div className={`h-full rounded-full ${fill}`} style={{ width: `${width}%` }} />
+    <div className={`relative w-full bg-surface-2 ${size === "sm" ? "h-1.5" : "h-2.5"}`}>
+      <div className={`h-full ${fill}`} style={{ width: `${width}%` }} />
       {expected !== undefined && expected > 0 && expected < 1 && (
         <span
-          className="absolute -top-1 bottom-[-4px] w-[2px] rounded-full bg-ink-soft"
+          className="absolute -top-1 bottom-[-4px] w-[2px] bg-ink-soft"
           style={{ left: `calc(${expected * 100}% - 1px)` }}
           title={`Upłynęło ${Math.round(expected * 100)}% okresu`}
         />

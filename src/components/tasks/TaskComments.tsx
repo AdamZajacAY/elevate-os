@@ -175,7 +175,7 @@ export function TaskComments({
                 type="button"
                 onClick={() => removeMention(m.id)}
                 title="Usuń wzmiankę"
-                className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent hover:opacity-70"
+                className="bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent hover:opacity-70"
               >
                 @{m.fullName} ×
               </button>
@@ -193,7 +193,7 @@ export function TaskComments({
           <button
             type="submit"
             disabled={pending || body.trim() === ""}
-            className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-white hover:opacity-90 disabled:opacity-40"
+            className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90 disabled:opacity-40"
           >
             {pending ? "Wysyłanie…" : "Dodaj komentarz"}
           </button>

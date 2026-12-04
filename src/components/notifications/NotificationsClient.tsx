@@ -99,7 +99,7 @@ export function NotificationsClient({
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-wider text-accent">Skrzynka</p>
+          <p className="section-label">Skrzynka</p>
           <h1 className="mt-1 font-display text-[28px] font-black tracking-tight text-ink">
             Powiadomienia
           </h1>
@@ -124,7 +124,7 @@ export function NotificationsClient({
           {unread.length > 0 && (
             <button
               onClick={() => markRead()}
-              className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-white hover:opacity-90"
+              className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90"
             >
               Oznacz wszystkie
             </button>

@@ -80,7 +80,7 @@ export function ImprovementsClient({
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-wider text-accent">Ustawienia</p>
+          <p className="section-label">Ustawienia</p>
           <h1 className="mt-1 font-display text-[28px] font-black tracking-tight text-ink">
             Panel Usprawnień
           </h1>
@@ -92,7 +92,7 @@ export function ImprovementsClient({
         </div>
         <button
           onClick={() => setOpen(true)}
-          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-white hover:opacity-90"
+          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90"
         >
           Zgłoś usprawnienie
         </button>
@@ -254,7 +254,7 @@ function NewImprovementDialog({
           <button
             type="submit"
             disabled={pending}
-            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
           >
             {pending ? "Wysyłanie…" : "Zgłoś"}
           </button>

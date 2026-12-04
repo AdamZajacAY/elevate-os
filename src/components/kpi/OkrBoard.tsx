@@ -280,7 +280,7 @@ export function OkrBoard({
         </p>
         <button
           onClick={() => setDialog({ kind: "objective" })}
-          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-white hover:opacity-90"
+          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90"
         >
           Nowy cel
         </button>

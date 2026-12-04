@@ -255,6 +255,28 @@ bocznego menu). Wybór zapisuje się w preferencjach konta. `color-scheme` na `:
 natywne kontrolki (listy, kalendarz pola daty) — dlatego zniknął dawny `filter: invert(1)` ikony
 kalendarza, który razem z `color-scheme: dark` odwracał ją na czarną.
 
+### Identyfikacja wizualna AdviseYou
+Wygląd idzie za materiałami marki: granat `#0E1F44`, niebieski `#4788F2`, biel, ostre narożniki,
+bez cieni. Wszystkie kolory są tokenami w [`src/app/globals.css`](src/app/globals.css), osobno dla
+jasnego i ciemnego motywu. Komponenty nie mają wpisanych kolorów.
+- **Dwa niebieskie.** `text-accent` to granat pośredni `#1F4FA8`, bo jasny niebieski ma na bieli
+  za słaby kontrast dla drobnego tekstu. `bg-brand` to niebieski marki `#4788F2` na paski,
+  wykresy i kropki.
+- **Przyciski główne.** `bg-accent-deep text-on-accent` daje granat z białym napisem; w ciemnym
+  motywie niebieski z granatowym.
+- **Granatowe płaszczyzny.** Menu boczne i panel logowania mają klasę `navy-scope`, która
+  przestawia tokeny na wartości „na granacie”. Komponenty w środku nie potrzebują osobnych wariantów.
+- **Elementy z materiałów marki.** `section-label` to granatowa etykieta nad tytułem strony,
+  `hl` to niebieskie wyróżnienie w tytule, `chevrons` to strzałki faz.
+- **Fonty.** Space Grotesk na tytuły, etykiety i liczby, Outfit na tekst. Pliki woff2 z licencją
+  OFL leżą w `src/assets/fonts`, a nie są pobierane z Google: `next/font/google` dostawał w buildzie
+  adresy bez rozszerzenia i wywracał kompilację. `font-mono` w kodzie oznacza etykiety i liczby,
+  więc jest zmapowany na Space Grotesk z cyframi tabelarycznymi.
+- **Zaokrąglenia.** Wszystkie `rounded-*` mają promień 0 (nadpisane w `@theme`). `rounded-full`
+  zostaje tylko na kropkach i kółkach.
+- **Logo i favicon.** Logo w `src/assets/brand` (białe, na granatowe płaszczyzny) to oficjalny
+  plik marki, bez zmian proporcji. Favicon `src/app/icon.svg` to sygnet na granacie.
+
 ### Biblioteka ekspertów (spec 03) — Faza 3
 Kartoteka podwykonawców niezależna od projektów, z przypisaniami (zakres, wartość umowy, okres).
 Koszt podwykonawcy wchodzi wprost do rentowności projektu. Ekspert z historią przypisań jest

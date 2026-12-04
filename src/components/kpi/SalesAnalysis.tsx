@@ -44,9 +44,9 @@ function FactorList({
                 <span className="text-ink">{labelOf(labels, r.code)}</span>
                 <span className="font-mono text-[12px] tabular-nums text-ink-soft">{r.count}</span>
               </div>
-              <div className="mt-1 h-1.5 rounded-full bg-surface-2">
+              <div className="mt-1 h-1.5 bg-surface-2">
                 <div
-                  className={`h-full rounded-full ${tone === "good" ? "bg-good" : "bg-crit"}`}
+                  className={`h-full ${tone === "good" ? "bg-good" : "bg-crit"}`}
                   style={{ width: `${(r.count / max) * 100}%` }}
                 />
               </div>
@@ -75,7 +75,7 @@ export function SalesAnalysis({ analysis }: { analysis: Analysis }) {
               key={p}
               href={`/kpi?zakladka=analiza&okres=${p}`}
               scroll={false}
-              className={`rounded-[6px] px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
+              className={`px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
                 analysis.period === p ? "bg-accent-soft text-accent" : "text-muted hover:text-ink"
               }`}
             >
@@ -133,7 +133,7 @@ export function SalesAnalysis({ analysis }: { analysis: Analysis }) {
                 <button
                   key={d}
                   onClick={() => setDimension(d)}
-                  className={`rounded-[6px] px-3 py-1 text-[12px] font-semibold ${
+                  className={`px-3 py-1 text-[12px] font-semibold ${
                     dimension === d ? "bg-accent-soft text-accent" : "text-muted hover:text-ink"
                   }`}
                 >
@@ -168,9 +168,9 @@ export function SalesAnalysis({ analysis }: { analysis: Analysis }) {
                   <td className={`px-4 py-2.5 ${r.key === "BRAK" ? "text-muted" : "text-ink"}`}>{r.label}</td>
                   <td className="px-4 py-2.5">
                     <div className="flex items-center gap-2">
-                      <div className="h-1.5 flex-1 rounded-full bg-surface-2">
+                      <div className="h-1.5 flex-1 bg-surface-2">
                         <div
-                          className="h-full rounded-full bg-accent"
+                          className="h-full bg-brand"
                           style={{ width: `${(r.leads / maxLeads) * 100}%` }}
                         />
                       </div>

@@ -64,7 +64,7 @@ export function ThemeToggle({ theme, compact = false }: { theme: string; compact
             aria-label={o.label}
             title={o.value === "system" ? "Auto — jak w systemie operacyjnym" : o.label}
             onClick={() => choose(o.value)}
-            className={`flex items-center gap-1 rounded-[6px] px-2 py-1 text-[12px] font-semibold transition-colors ${
+            className={`flex items-center gap-1 px-2 py-1 text-[12px] font-semibold transition-colors ${
               active ? "bg-accent-soft text-accent" : "text-muted hover:text-ink"
             }`}
           >

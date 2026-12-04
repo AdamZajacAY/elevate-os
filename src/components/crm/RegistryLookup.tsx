@@ -45,7 +45,7 @@ export function RegistryLookup({ onResult }: { onResult: (data: RegistryResult) 
               key={m}
               type="button"
               onClick={() => setMode(m)}
-              className={`rounded-[6px] px-2.5 py-1 text-[11.5px] font-bold uppercase transition-colors ${
+              className={`px-2.5 py-1 text-[11.5px] font-bold uppercase transition-colors ${
                 mode === m ? "bg-accent-soft text-accent" : "text-muted hover:text-ink"
               }`}
             >
@@ -73,7 +73,7 @@ export function RegistryLookup({ onResult }: { onResult: (data: RegistryResult) 
           type="button"
           onClick={lookup}
           disabled={pending || value.trim() === ""}
-          className="rounded-lg bg-accent-deep px-3.5 py-1.5 text-[12.5px] font-bold text-white hover:opacity-90 disabled:opacity-40"
+          className="rounded-lg bg-accent-deep px-3.5 py-1.5 text-[12.5px] font-bold text-on-accent hover:opacity-90 disabled:opacity-40"
         >
           {pending ? "Pobieranie…" : "Pobierz"}
         </button>

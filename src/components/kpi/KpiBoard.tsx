@@ -94,14 +94,14 @@ function KpiCard({
       {(kpi.filterLabels.length > 0 || manual) && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           {kpi.filterLabels.map((f) => (
-            <span key={f} className="rounded-full bg-surface-2 px-2 py-0.5 text-[10.5px] text-ink-soft">
+            <span key={f} className="bg-surface-2 px-2 py-0.5 text-[10.5px] text-ink-soft">
               {f}
             </span>
           ))}
           {manual && (
             <button
               onClick={onEntries}
-              className="rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent hover:opacity-80"
+              className="bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent hover:opacity-80"
             >
               + wpis ({kpi.entries.length})
             </button>
@@ -154,7 +154,7 @@ export function KpiBoard({ kpis, owners }: { kpis: KpiView[]; owners: { id: stri
         </p>
         <button
           onClick={() => setCreating(true)}
-          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-white hover:opacity-90"
+          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90"
         >
           Dodaj wskaźnik
         </button>
@@ -175,7 +175,7 @@ export function KpiBoard({ kpis, owners }: { kpis: KpiView[]; owners: { id: stri
             <button
               onClick={addStarter}
               disabled={pending}
-              className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+              className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
             >
               {pending ? "Dodawanie…" : "Dodaj zestaw startowy"}
             </button>

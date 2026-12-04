@@ -61,7 +61,7 @@ export function StatusReports({
                 <span
                   key={r.id}
                   title={`${formatDate(r.reportDate)} — ${r.ragStatus}`}
-                  className={`h-2.5 flex-1 rounded-full ${RAG_BG[r.ragStatus] ?? "bg-border"}`}
+                  className={`h-2.5 flex-1 ${RAG_BG[r.ragStatus] ?? "bg-border"}`}
                 />
               ))}
             </div>
@@ -199,7 +199,7 @@ function NewReportDialog({
           <button
             type="submit"
             disabled={pending}
-            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
           >
             {pending ? "Zapisywanie…" : "Zapisz raport"}
           </button>

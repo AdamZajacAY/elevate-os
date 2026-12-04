@@ -48,7 +48,7 @@ export function TaskKindIcon({
 export function TaskKindTag({ kind }: { kind: string }) {
   if (kind !== "MEETING" && kind !== "CALL") return null;
   return (
-    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-accent-soft px-2 py-px text-[10.5px] font-semibold text-accent">
+    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap bg-accent-soft px-2 py-px text-[10.5px] font-semibold text-accent">
       <TaskKindIcon kind={kind} className="h-3 w-3" />
       {labelOf(TASK_KIND_LABEL, kind)}
     </span>
@@ -78,7 +78,7 @@ export function TaskKindPicker({
             role="radio"
             aria-checked={active}
             onClick={() => onChange(k)}
-            className={`flex flex-1 items-center justify-center gap-1.5 rounded-[6px] px-3 py-1.5 text-[13px] font-semibold transition-colors ${
+            className={`flex flex-1 items-center justify-center gap-1.5 px-3 py-1.5 text-[13px] font-semibold transition-colors ${
               active ? "bg-accent-soft text-accent" : "text-muted hover:text-ink"
             }`}
           >

@@ -110,7 +110,7 @@ export function MeetingNotes({
                   <ul className="mt-2.5 space-y-1">
                     {note.items.map((item) => (
                       <li key={item.id} className="flex items-start gap-2.5">
-                        <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+                        <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
                         <span className="min-w-0 flex-1 text-[12.5px] text-ink-soft">
                           {item.content}
                         </span>
@@ -121,7 +121,7 @@ export function MeetingNotes({
                         ) : (
                           <button
                             onClick={() => setConverting(item)}
-                            className="shrink-0 rounded-full bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-bold text-accent hover:opacity-80"
+                            className="shrink-0 bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-bold text-accent hover:opacity-80"
                           >
                             → zadanie
                           </button>
@@ -278,7 +278,7 @@ function NewNoteDialog({
           <button
             type="submit"
             disabled={pending}
-            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
           >
             {pending ? "Zapisywanie…" : "Zapisz notatkę"}
           </button>
@@ -413,7 +413,7 @@ function ConvertItemDialog({
           <button
             type="submit"
             disabled={pending}
-            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
           >
             {pending ? "Tworzenie…" : "Utwórz zadanie"}
           </button>
@@ -546,7 +546,7 @@ function EditNoteDialog({
           <button
             type="submit"
             disabled={pending}
-            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
           >
             {pending ? "Zapisywanie…" : "Zapisz zmiany"}
           </button>

@@ -125,7 +125,7 @@ export function CrmPipeline({
         <button
           onClick={() => setNewOpen(true)}
           disabled={clients.length === 0}
-          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-white hover:opacity-90 disabled:opacity-40"
+          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90 disabled:opacity-40"
         >
           Nowa szansa
         </button>
@@ -206,7 +206,7 @@ export function CrmPipeline({
                         // konferencja" wychodzilo poza karte — tu etykieta sie skraca.
                         <span
                           title={`Kanał: ${labelOf(LEAD_SOURCE_LABEL, o.source)}`}
-                          className="inline-block max-w-full truncate rounded-full bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-bold text-accent"
+                          className="inline-block max-w-full truncate bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-bold text-accent"
                         >
                           {labelOf(LEAD_SOURCE_LABEL, o.source)}
                         </span>
@@ -214,7 +214,7 @@ export function CrmPipeline({
                         <button
                           onClick={() => setEditing(o)}
                           title="Bez kanału pozyskania analiza kanałów w module Cele i KPI jest niepełna"
-                          className="rounded-full border border-dashed border-border px-2 py-0.5 text-[10px] text-muted hover:border-accent hover:text-accent"
+                          className="border border-dashed border-border px-2 py-0.5 text-[10px] text-muted hover:border-accent hover:text-accent"
                         >
                           + kanał
                         </button>
@@ -255,7 +255,7 @@ export function CrmPipeline({
                             onClick={() => setAddingTask(o)}
                             title="Dodaj zadanie, spotkanie albo call"
                             aria-label={`Dodaj zadanie, spotkanie albo call do szansy ${o.title}`}
-                            className="shrink-0 rounded-full border border-dashed border-border px-2 py-0.5 text-[10px] text-muted hover:border-accent hover:text-accent"
+                            className="shrink-0 border border-dashed border-border px-2 py-0.5 text-[10px] text-muted hover:border-accent hover:text-accent"
                           >
                             + dodaj
                           </button>
@@ -287,7 +287,7 @@ export function CrmPipeline({
                             {[...o.winFactors, ...o.lossFactors].map((f) => (
                               <span
                                 key={f}
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                                className={`px-2 py-0.5 text-[10px] font-semibold ${
                                   stage === "ZAKUP"
                                     ? "bg-good-soft text-good"
                                     : "bg-crit-soft text-crit"
@@ -323,7 +323,7 @@ export function CrmPipeline({
                     ) : (
                       <button
                         onClick={() => setClosing(o)}
-                        className="mt-2 w-full rounded-lg bg-accent-deep px-2 py-1.5 text-[11.5px] font-bold text-white hover:opacity-90"
+                        className="mt-2 w-full rounded-lg bg-accent-deep px-2 py-1.5 text-[11.5px] font-bold text-on-accent hover:opacity-90"
                       >
                         Rozstrzygnij
                       </button>

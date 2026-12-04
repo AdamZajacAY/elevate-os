@@ -100,7 +100,7 @@ export function ClientList({
         </select>
         <button
           onClick={() => setDialogOpen(true)}
-          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-white hover:opacity-90"
+          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90"
         >
           Nowy klient
         </button>
@@ -173,7 +173,7 @@ export function ClientList({
                           {c.overdueTasks > 0 && (
                             <span
                               title={`${c.overdueTasks} po terminie`}
-                              className="ml-1.5 rounded-full bg-crit px-1.5 py-px text-[10px] font-bold text-surface"
+                              className="ml-1.5 whitespace-nowrap bg-crit px-1.5 py-px text-[10px] font-bold text-surface"
                             >
                               {c.overdueTasks} po terminie
                             </span>

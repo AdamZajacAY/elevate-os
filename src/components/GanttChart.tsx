@@ -144,7 +144,7 @@ export function GanttChart({
                     {todayLeft >= 0 && todayLeft <= 100 && (
                       <div
                         style={{ left: `${todayLeft}%` }}
-                        className="absolute inset-y-0 w-px bg-accent/50"
+                        className="absolute inset-y-0 w-px bg-brand/50"
                         aria-hidden
                       />
                     )}
@@ -152,14 +152,14 @@ export function GanttChart({
                     <div
                       style={{ left: `${left}%`, width: `${width}%` }}
                       title={`${stage.name} · ${stage.progress}%`}
-                      className={`absolute inset-y-1 overflow-hidden rounded-[5px] ${
-                        RAG_BG[stage.ragStatus] ?? "bg-accent"
+                      className={`absolute inset-y-1 overflow-hidden ${
+                        RAG_BG[stage.ragStatus] ?? "bg-brand"
                       } opacity-30`}
                     />
                     <div
                       style={{ left: `${left}%`, width: `${(width * stage.progress) / 100}%` }}
-                      className={`absolute inset-y-1 rounded-[5px] ${
-                        RAG_BG[stage.ragStatus] ?? "bg-accent"
+                      className={`absolute inset-y-1 ${
+                        RAG_BG[stage.ragStatus] ?? "bg-brand"
                       }`}
                     />
 

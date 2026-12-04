@@ -114,10 +114,10 @@ export function ProjectStages({
                 </div>
 
                 <div className="mt-1.5 flex items-center gap-2.5">
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+                  <div className="h-1.5 flex-1 overflow-hidden bg-surface-2">
                     <div
                       style={{ width: `${s.progress}%` }}
-                      className="h-full rounded-full bg-accent"
+                      className="h-full bg-brand"
                     />
                   </div>
                   {canEdit ? (
@@ -282,7 +282,7 @@ function StageDialog({
           <button
             type="submit"
             disabled={pending}
-            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
           >
             {pending ? "Zapisywanie…" : isEdit ? "Zapisz zmiany" : "Dodaj etap"}
           </button>

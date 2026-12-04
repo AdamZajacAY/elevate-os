@@ -155,7 +155,7 @@ export function GoogleCalendarPanel() {
               <button
                 onClick={sync}
                 disabled={pending}
-                className="rounded-lg bg-accent-deep px-4 py-2 text-[13px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+                className="rounded-lg bg-accent-deep px-4 py-2 text-[13px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
               >
                 {pending ? "Synchronizowanie…" : "Synchronizuj teraz"}
               </button>
@@ -177,10 +177,10 @@ export function GoogleCalendarPanel() {
             </p>
             <a
               href="/api/google/calendar/connect"
-              className={`inline-block rounded-lg px-4 py-2 text-[13px] font-bold text-white ${
+              className={`inline-block rounded-lg px-4 py-2 text-[13px] font-bold ${
                 configured === false
-                  ? "pointer-events-none bg-muted opacity-50"
-                  : "bg-accent-deep hover:opacity-90"
+                  ? "pointer-events-none bg-muted text-white opacity-50"
+                  : "bg-accent-deep text-on-accent hover:opacity-90"
               }`}
             >
               Połącz konto Google

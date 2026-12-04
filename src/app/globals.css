@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
-/* ELEVATE OS — paleta i typografia zgodne ze specyfikacja produktowa.
+/* ELEVATE OS — identyfikacja wizualna AdviseYou.
+   Granat #0E1F44 + niebieski #4788F2 + biel, Space Grotesk na tytuly i etykiety,
+   Outfit na tekst, ostre narozniki, bez cieni.
    Motyw jasny na :root, ciemny przez media query oraz [data-theme="dark"],
    zeby przelacznik wygrywal w obu kierunkach. */
 
@@ -9,68 +11,117 @@
      listy rozwijane, kalendarz pola daty, paski przewijania. Bez tego w ciemnym
      motywie otwarta lista wyboru byla bialym prostokatem. */
   color-scheme: light;
-  --bg: #f0f3f6;
+  --bg: #f6f8fc;
   --surface: #ffffff;
-  --surface-2: #e8edf2;
-  --border: #d6dfe7;
-  --ink: #0f202c;
-  --ink-soft: #455a6b;
-  --muted: #5b7183;
-  --accent: #194a99;
-  --accent-deep: #194a99;
-  --accent-deepest: #003180;
-  --accent-soft: rgba(25, 74, 153, 0.08);
-  --good: #1e8f5f;
-  --good-soft: rgba(30, 143, 95, 0.1);
+  --surface-2: #f0f3f9;
+  --border: #e2e6ee;
+  --ink: #0e1f44;
+  --ink-soft: #3c4866;
+  --muted: #55607a;
+  /* Akcent tekstowy (linki, aktywne zakladki, etykiety) to granat posredni marki:
+     jasny niebieski #4788F2 ma na bialym tylko 3,5:1, za malo dla drobnego tekstu. */
+  --accent: #1f4fa8;
+  /* Przyciski glowne — granat z bialym napisem. */
+  --accent-deep: #0e1f44;
+  --on-accent: #ffffff;
+  --accent-soft: rgba(71, 136, 242, 0.12);
+  /* Niebieski marki — paski postepu, wykresy, wskazniki, kropki. */
+  --brand: #4788f2;
+  --label-bg: #0e1f44;
+  --sidebar: #0e1f44;
+  /* Gradacja etapow lejka: od jasnego niebieskiego do granatu. */
+  --stage-1: #659aeb;
+  --stage-2: #4788f2;
+  --stage-3: #1f4fa8;
+  --stage-4: #0e1f44;
+  --good: #1a7f55;
+  --good-soft: rgba(26, 127, 85, 0.1);
   --warn: #96690d;
   --warn-soft: rgba(150, 105, 13, 0.1);
-  --crit: #ae3a30;
-  --crit-soft: rgba(174, 58, 48, 0.1);
-  --shadow: 0 1px 2px rgba(15, 32, 44, 0.06), 0 8px 20px rgba(15, 32, 44, 0.06);
+  --crit: #b4452b;
+  --crit-soft: rgba(180, 69, 43, 0.1);
+  --shadow: none;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --bg: #09151a;
-    --surface: #101f2a;
-    --surface-2: #0c1922;
-    --border: #213240;
-    --ink: #ecf2f7;
-    --ink-soft: #a9bac7;
-    --muted: #7e93a3;
-    --accent: #609dff;
-    --accent-deep: #194a99;
-    --accent-soft: rgba(96, 157, 255, 0.14);
+    --bg: #0e1f44;
+    --surface: #172a57;
+    --surface-2: #13244c;
+    --border: #2a3e6e;
+    --ink: #f2f5fb;
+    --ink-soft: #c3d2ee;
+    --muted: #8e9bb5;
+    --accent: #659aeb;
+    --accent-deep: #4788f2;
+    --on-accent: #0e1f44;
+    --accent-soft: rgba(101, 154, 235, 0.16);
+    --brand: #4788f2;
+    --label-bg: #1f4fa8;
+    --sidebar: #09152f;
+    --stage-1: #1f4fa8;
+    --stage-2: #4788f2;
+    --stage-3: #659aeb;
+    --stage-4: #c3d2ee;
     --good: #3fbe8b;
     --good-soft: rgba(63, 190, 139, 0.14);
     --warn: #e3ac49;
     --warn-soft: rgba(227, 172, 73, 0.14);
     --crit: #e2685c;
     --crit-soft: rgba(226, 104, 92, 0.16);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.38);
+    --shadow: none;
   }
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #09151a;
-  --surface: #101f2a;
-  --surface-2: #0c1922;
-  --border: #213240;
-  --ink: #ecf2f7;
-  --ink-soft: #a9bac7;
-  --muted: #7e93a3;
-  --accent: #609dff;
-  --accent-deep: #194a99;
-  --accent-soft: rgba(96, 157, 255, 0.14);
+  --bg: #0e1f44;
+  --surface: #172a57;
+  --surface-2: #13244c;
+  --border: #2a3e6e;
+  --ink: #f2f5fb;
+  --ink-soft: #c3d2ee;
+  --muted: #8e9bb5;
+  --accent: #659aeb;
+  --accent-deep: #4788f2;
+  --on-accent: #0e1f44;
+  --accent-soft: rgba(101, 154, 235, 0.16);
+  --brand: #4788f2;
+  --label-bg: #1f4fa8;
+  --sidebar: #09152f;
+  --stage-1: #1f4fa8;
+  --stage-2: #4788f2;
+  --stage-3: #659aeb;
+  --stage-4: #c3d2ee;
   --good: #3fbe8b;
   --good-soft: rgba(63, 190, 139, 0.14);
   --warn: #e3ac49;
   --warn-soft: rgba(227, 172, 73, 0.14);
   --crit: #e2685c;
   --crit-soft: rgba(226, 104, 92, 0.16);
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.38);
+  --shadow: none;
+}
+
+/*
+ * Granatowa plaszczyzna (menu boczne, panel logowania) w obu motywach.
+ * Te same tokeny dostaja wartosci "na granacie", wiec komponenty w srodku —
+ * np. przelacznik motywu — nie potrzebuja osobnych wariantow.
+ */
+.navy-scope {
+  color-scheme: dark;
+  --surface: rgba(255, 255, 255, 0.04);
+  --surface-2: rgba(255, 255, 255, 0.08);
+  --border: rgba(255, 255, 255, 0.12);
+  --ink: #ffffff;
+  --ink-soft: #c3d2ee;
+  --muted: #8e9bb5;
+  --accent: #659aeb;
+  --accent-deep: #4788f2;
+  --on-accent: #0e1f44;
+  --accent-soft: rgba(71, 136, 242, 0.2);
+  background: var(--sidebar);
+  color: var(--ink);
 }
 
 @theme inline {
@@ -84,14 +135,34 @@
   --color-accent: var(--accent);
   --color-accent-deep: var(--accent-deep);
   --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-brand: var(--brand);
   --color-good: var(--good);
   --color-good-soft: var(--good-soft);
   --color-warn: var(--warn);
   --color-warn-soft: var(--warn-soft);
   --color-crit: var(--crit);
   --color-crit-soft: var(--crit-soft);
-  --font-display: var(--font-merriweather), Georgia, serif;
+  --font-sans: var(--font-of), system-ui, sans-serif;
+  --font-display: var(--font-sg), system-ui, sans-serif;
+  /* `font-mono` w kodzie oznacza etykiety i liczby, nie kod — w identyfikacji
+     AdviseYou to Space Grotesk. Cyfry tabelaryczne nizej, zeby kolumny trzymaly rowno. */
+  --font-mono: var(--font-sg), ui-monospace, monospace;
   --shadow-card: var(--shadow);
+}
+
+/* Ostre narozniki we wszystkich klasach `rounded-*`. Okregi (`rounded-full`)
+   zostaja tylko na kropkach i kolkach — tak jak w materialach marki. */
+@theme {
+  --radius: 0;
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --radius-2xl: 0;
+  --radius-3xl: 0;
+  --radius-4xl: 0;
 }
 
 * {
@@ -107,11 +178,57 @@ body {
 body {
   background: var(--bg);
   color: var(--ink);
-  font-family:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  font-family: var(--font-of), system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
   font-size: 15px;
   line-height: 1.6;
   -webkit-font-smoothing: antialiased;
+}
+
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Etykieta sekcji nad tytulem strony — granatowa "pigulka" z materialow AdviseYou. */
+.section-label {
+  display: inline-block;
+  background: var(--label-bg);
+  color: #ffffff;
+  font-family: var(--font-sg), system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+}
+
+/* Jedno wyroznienie w tytule — niebieskie, bez kursywy. */
+.hl {
+  font-style: normal;
+  color: var(--brand);
+}
+
+/* Strzalki etapow (chevrony) — rozpoznawalny element metody AdviseYou.
+   Bez `display`: widocznosc i flex ustawiaja klasy (`hidden md:flex`), a regula
+   spoza warstw Tailwinda wygrywalaby z `hidden`. */
+.chevrons {
+  list-style: none;
+  margin-left: 0;
+  padding-left: 0;
+}
+.chevrons > * {
+  flex: 1;
+  min-width: 0;
+  margin-right: -12px;
+  padding: 0 14px 0 32px;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%, 18px 50%);
+}
+.chevrons > :first-child {
+  padding-left: 16px;
+  clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%);
+}
+.chevrons > :last-child {
+  margin-right: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -135,7 +252,6 @@ body {
 }
 ::-webkit-scrollbar-thumb {
   background: var(--border);
-  border-radius: 6px;
 }
 
 /* ── Pola daty ──────────────────────────────────────────────────────────────
@@ -148,7 +264,6 @@ input[type="time"]::-webkit-calendar-picker-indicator {
   opacity: 0.65;
   padding: 4px;
   margin-right: -4px;
-  border-radius: 4px;
   transition: opacity 0.15s;
 }
 

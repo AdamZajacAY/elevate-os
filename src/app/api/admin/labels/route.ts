@@ -10,7 +10,7 @@ const labelSchema = z.object({
   color: z
     .string()
     .regex(/^#[0-9A-Fa-f]{6}$/, "Kolor w formacie #RRGGBB")
-    .default("#194A99"),
+    .default("#4788F2"),
   position: z.number().int().min(0).default(0),
   isActive: z.boolean().default(true),
 });

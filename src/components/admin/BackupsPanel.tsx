@@ -69,7 +69,7 @@ export function BackupsPanel({ initial }: { initial: Backup[] }) {
           <button
             onClick={createBackup}
             disabled={pending}
-            className="rounded-lg bg-accent-deep px-3.5 py-1.5 text-[12.5px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+            className="rounded-lg bg-accent-deep px-3.5 py-1.5 text-[12.5px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
           >
             {pending ? "Tworzenie…" : "Utwórz kopię"}
           </button>
