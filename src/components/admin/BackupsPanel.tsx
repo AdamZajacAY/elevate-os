@@ -4,9 +4,19 @@ import { useState } from "react";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { readError } from "@/components/crm/Dialog";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatTime } from "@/lib/format";
 
 type Backup = { name: string; sizeBytes: number; createdAt: string };
+
+/** Kopia dzienna z bazy — ten sam ksztalt co `DailyBackupInfo` po stronie serwera. */
+export type DailyBackup = {
+  id: string;
+  day: string;
+  fileName: string;
+  sizeBytes: number;
+  compressedBytes: number;
+  createdAt: string;
+};
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -14,9 +24,15 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Kopie zapasowe (spec 10) — ręczne na żądanie, lista ostatnich dziesięciu. */
-export function BackupsPanel({ initial }: { initial: Backup[] }) {
+const rowClass = "flex items-center gap-3 px-2.5 py-1.5 hover:bg-surface-2";
+
+/**
+ * Kopie zapasowe (spec 10): dzienne robia sie same i leza w bazie przez 14 dni,
+ * reczna pobiera Administrator. Lista "na dysku" tylko tam, gdzie serwer ma trwaly dysk.
+ */
+export function BackupsPanel({ initial, initialDaily }: { initial: Backup[]; initialDaily: DailyBackup[] }) {
   const [backups, setBackups] = useState(initial);
+  const [daily, setDaily] = useState(initialDaily);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -33,8 +49,8 @@ export function BackupsPanel({ initial }: { initial: Backup[] }) {
       return;
     }
 
-    // Kopia wraca jako plik — na Renderze dysk jest efemeryczny, więc jedyną
-    // trwałą formą jest pobranie jej na dysk użytkownika.
+    // Kopia wraca jako plik — na Renderze dysk jest efemeryczny, więc trwała
+    // kopia poza bazą to ta pobrana na dysk użytkownika.
     const blob = await res.blob();
     const name =
       res.headers.get("content-disposition")?.match(/filename="(.+?)"/)?.[1] ??
@@ -52,11 +68,15 @@ export function BackupsPanel({ initial }: { initial: Backup[] }) {
 
     setMessage(
       `Kopia pobrana: ${name} (${formatSize(blob.size)})` +
-        (persisted ? " — zapisana także na serwerze." : " — serwer jej nie przechowuje."),
+        (persisted ? " — zapisana także na serwerze." : "."),
     );
 
     const list = await fetch("/api/admin/backups");
-    if (list.ok) setBackups(((await list.json()) as { backups: Backup[] }).backups);
+    if (list.ok) {
+      const body = (await list.json()) as { backups: Backup[]; daily: DailyBackup[] };
+      setBackups(body.backups);
+      setDaily(body.daily);
+    }
     setPending(false);
   }
 
@@ -64,14 +84,14 @@ export function BackupsPanel({ initial }: { initial: Backup[] }) {
     <Card>
       <CardHeader
         title="Kopie zapasowe"
-        subtitle="Kopia robiona przy żywej bazie — trzymamy dziesięć ostatnich"
+        subtitle="Automatycznie raz dziennie — trzymamy 14 ostatnich dni"
         action={
           <button
             onClick={createBackup}
             disabled={pending}
             className="rounded-lg bg-accent-deep px-3.5 py-1.5 text-[12.5px] font-bold text-on-accent hover:opacity-90 disabled:opacity-50"
           >
-            {pending ? "Tworzenie…" : "Utwórz kopię"}
+            {pending ? "Tworzenie…" : "Pobierz kopię teraz"}
           </button>
         }
       />
@@ -87,36 +107,65 @@ export function BackupsPanel({ initial }: { initial: Backup[] }) {
           </p>
         )}
 
-        {backups.length === 0 ? (
+        {daily.length === 0 ? (
           <EmptyState
-            title="Brak kopii"
-            hint="Pierwsza kopia powstanie po kliknięciu „Utwórz kopię”."
+            title="Jeszcze nie ma kopii dziennej"
+            hint="Powstaje sama przy pierwszym wejściu w aplikację danego dnia — odśwież stronę za chwilę."
           />
         ) : (
-          <ul className="space-y-1">
-            {backups.map((b) => (
-              <li
-                key={b.name}
-                className="flex items-center gap-3 rounded-xl px-2.5 py-1.5 hover:bg-surface-2"
-              >
-                <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink-soft">
-                  {b.name}
+          <ul className="space-y-0.5" aria-label="Kopie dzienne">
+            {daily.map((b) => (
+              <li key={b.id} className={rowClass}>
+                <span className="w-[96px] shrink-0 font-mono text-[12px] font-semibold text-ink">
+                  {formatDate(b.day)}
                 </span>
-                <span className="shrink-0 font-mono text-[11px] text-muted">
-                  {formatSize(b.sizeBytes)}
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted">
+                  o {formatTime(b.createdAt)} · {formatSize(b.sizeBytes)}
                 </span>
-                <span className="w-[96px] shrink-0 text-right font-mono text-[11px] text-muted">
-                  {formatDate(b.createdAt)}
-                </span>
+                <a
+                  href={`/api/admin/backups/${b.id}`}
+                  download={b.fileName}
+                  className="shrink-0 text-[12px] font-semibold text-accent hover:underline"
+                >
+                  Pobierz
+                </a>
               </li>
             ))}
           </ul>
         )}
 
-        <p className="mt-3 px-2.5 text-[12px] text-muted">
-          Kopia to zrzut logiczny wszystkich tabel w JSON — pobierasz go na swój dysk.
-          Na serwerze zostaje tylko wtedy, gdy ustawiono <code className="font-mono text-[11px]">BACKUP_DIR</code>{" "}
-          na trwały wolumen. To uzupełnienie kopii zarządzanych przez hosting, nie ich zamiennik.
+        {backups.length > 0 && (
+          <>
+            <p className="mt-4 px-2.5 text-[11px] font-bold uppercase tracking-wide text-muted">
+              Na dysku serwera
+            </p>
+            <ul className="mt-1 space-y-0.5">
+              {backups.map((b) => (
+                <li key={b.name} className={rowClass}>
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11.5px] text-ink-soft">
+                    {b.name}
+                  </span>
+                  <span className="shrink-0 font-mono text-[11px] text-muted">
+                    {formatSize(b.sizeBytes)}
+                  </span>
+                  <span className="w-[96px] shrink-0 text-right font-mono text-[11px] text-muted">
+                    {formatDate(b.createdAt)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        <p className="mt-3 px-2.5 text-[12px] leading-relaxed text-muted">
+          Kopia dzienna powstaje sama przy pierwszym ruchu w aplikacji danego dnia (wejście,
+          odświeżenie kalendarza, skan powiadomień) i leży w bazie 14 dni. Każda to zrzut
+          wszystkich tabel w JSON. Chroni przed pomyłką w danych, nie przed utratą całej bazy,
+          dlatego co jakiś czas pobierz kopię na swój dysk.
+        </p>
+        <p className="mt-1.5 px-2.5 text-[12px] leading-relaxed text-muted">
+          RODO: dane osoby zanonimizowanej znikają z kopii najpóźniej po 14 dniach. Po odtworzeniu
+          bazy z kopii trzeba ponowić anonimizacje z rejestru żądań.
         </p>
       </div>
     </Card>

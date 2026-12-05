@@ -7,6 +7,7 @@ import { googleCalendarConfigured } from "@/server/services/googleOAuth";
 import type { Role } from "@/lib/domain";
 import { audit } from "@/server/services/audit";
 import { topUpRecurringTasks } from "@/server/services/taskSeries";
+import { ensureDailyBackup } from "@/server/services/backup";
 
 /**
  * Skan proaktywny uruchamiany przez harmonogram (spec 11, Faza 5).
@@ -35,6 +36,11 @@ export async function POST(req: Request) {
 
   // Najpierw kolejne wystapienia serii — skan i kalendarze maja je juz widziec.
   const recurringCreated = await topUpRecurringTasks({ force: true });
+  // Kopia dzienna (jesli dzis jeszcze jej nie ma) — awaria kopii nie zatrzymuje skanu.
+  const dailyBackup = await ensureDailyBackup({ force: true }).catch((err) => {
+    console.error("[backup] kopia dzienna nieudana", err);
+    return null;
+  });
   const result = await scanForNotifications();
 
   // Podsumowanie mailowe — jeden mail na osobę, nie jeden na powiadomienie.
@@ -91,7 +97,14 @@ export async function POST(req: Request) {
     }
   }
 
-  const summary = { ...result, recurringCreated, emailsSent, calendarsSynced, calendarsFailed };
+  const summary = {
+    ...result,
+    recurringCreated,
+    dailyBackup: dailyBackup?.fileName ?? null,
+    emailsSent,
+    calendarsSynced,
+    calendarsFailed,
+  };
   await audit(null, "CRON_SCAN", "notification", null, summary);
   return Response.json(summary);
 }

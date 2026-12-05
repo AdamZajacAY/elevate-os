@@ -4,6 +4,7 @@ import { requireUser } from "@/server/session";
 import { Sidebar } from "@/components/Sidebar";
 import { ThemeScript } from "@/components/ThemeScript";
 import { topUpRecurringTasks } from "@/server/services/taskSeries";
+import { ensureDailyBackup } from "@/server/services/backup";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -13,6 +14,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Kolejne wystapienia zadan cyklicznych — po odpowiedzi, zeby nie spowalniac strony.
   // Plan darmowy nie ma crona, wiec zwykly ruch w aplikacji jest tu harmonogramem.
   after(() => topUpRecurringTasks().catch((err) => console.error("[serie] uzupelnienie nieudane", err)));
+  // Kopia dzienna przy pierwszym ruchu dnia — tez po odpowiedzi.
+  after(() => ensureDailyBackup().catch((err) => console.error("[backup] kopia dzienna nieudana", err)));
 
   return (
     // Menu przyklejone do lewej krawedzi ekranu, tresc wysrodkowana w reszcie —

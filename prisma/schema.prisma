@@ -968,3 +968,21 @@ model Counter {
 
   @@map("liczniki")
 }
+
+/// Automatyczna kopia dzienna — zrzut wszystkich tabel (JSON, gzip) trzymany w bazie, bo
+/// plan darmowy Rendera nie ma trwalego dysku. Jedna na dzien (data w Polsce), 14 ostatnich.
+/// Chroni przed pomylka w danych, nie przed utrata calej bazy — od tego sa kopie hostingu.
+model DailyBackup {
+  id              String   @id @default(cuid())
+  /// Dzien kopii w strefie Europe/Warsaw — unikalny, wiec rownolegle wyzwolenia nie dubluja kopii.
+  day             DateTime @unique @db.Date
+  fileName        String
+  /// Zrzut JSON skompresowany gzipem.
+  content         Bytes
+  /// Rozmiar po rozpakowaniu i po kompresji — do listy w panelu bez czytania tresci.
+  sizeBytes       Int
+  compressedBytes Int
+  createdAt       DateTime @default(now())
+
+  @@map("kopie_dzienne")
+}

@@ -1,8 +1,9 @@
 import "dotenv/config";
-import { backupOnStartup } from "../src/server/services/backup";
+import { ensureDailyBackup } from "../src/server/services/backup";
 
 /**
- * Kopia zapasowa "automatyczna przy starcie" (spec 10).
+ * Kopia dzienna na zadanie (`npm run backup`) — ta sama, ktora aplikacja robi sama
+ * przy pierwszym ruchu danego dnia; pomijana, gdy dzisiejsza juz jest.
  *
  * Uruchamiana jako osobny proces przed startem serwera, a nie przez
  * `instrumentation.ts` Next.js — ten kompiluje się także dla środowiska edge,
@@ -11,17 +12,18 @@ import { backupOnStartup } from "../src/server/services/backup";
  */
 async function main() {
   try {
-    const backup = await backupOnStartup();
+    const backup = await ensureDailyBackup({ force: true });
     if (backup) {
       console.info(
-        `[backup] kopia startowa: ${backup.name} (${Math.round(backup.sizeBytes / 1024)} kB)`,
+        `[backup] kopia dzienna: ${backup.fileName} (${Math.round(backup.sizeBytes / 1024)} kB, ` +
+          `po kompresji ${Math.round(backup.compressedBytes / 1024)} kB)`,
       );
     } else {
-      console.info("[backup] dzisiejsza kopia startowa już istnieje — pomijam");
+      console.info("[backup] dzisiejsza kopia już istnieje — pomijam");
     }
   } catch (err) {
     // Nieudana kopia nie może zablokować startu aplikacji.
-    console.error("[backup] kopia startowa nieudana:", err instanceof Error ? err.message : err);
+    console.error("[backup] kopia dzienna nieudana:", err instanceof Error ? err.message : err);
   }
   process.exit(0);
 }

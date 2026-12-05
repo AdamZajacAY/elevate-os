@@ -11,6 +11,7 @@ import { formatMoney, formatDate } from "@/lib/format";
 import { NewUserDialog } from "@/components/admin/NewUserDialog";
 import { PasswordDialog } from "@/components/admin/PasswordDialog";
 import { BackupsPanel } from "@/components/admin/BackupsPanel";
+import type { DailyBackup } from "@/components/admin/BackupsPanel";
 import { CalendarPanel } from "@/components/admin/CalendarPanel";
 import { GdprPanel } from "@/components/admin/GdprPanel";
 
@@ -62,6 +63,7 @@ export function AdminClient({
   labels,
   auditLog,
   backups,
+  dailyBackups,
   gdprClients,
   gdprRequests,
   currentUserId,
@@ -71,6 +73,7 @@ export function AdminClient({
   labels: Label[];
   auditLog: AuditRow[];
   backups: { name: string; sizeBytes: number; createdAt: string }[];
+  dailyBackups: DailyBackup[];
   gdprClients: { id: string; label: string; anonymized: boolean }[];
   gdprRequests: {
     id: string;
@@ -317,7 +320,7 @@ export function AdminClient({
 
       {tab === "platforma" && (
         <div className="grid gap-5 lg:grid-cols-2">
-          <BackupsPanel initial={backups} />
+          <BackupsPanel initial={backups} initialDaily={dailyBackups} />
           <CalendarPanel />
         </div>
       )}

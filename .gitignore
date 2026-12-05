@@ -11,12 +11,15 @@ dev.db*
 next-env.d.ts
 tsconfig.tsbuildinfo
 .DS_Store
-backups/
+/backups/
 
 # Sekrety — nigdy do repozytorium
 .env
 .env.local
 .env.*.local
+
+# Paczki skilli — materiały poufne, repozytorium jest publiczne
+*.skill
 
 # Artefakty narzędzi
 scratch-*.ts

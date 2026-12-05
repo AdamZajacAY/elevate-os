@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/server/session";
 import { AdminClient } from "@/components/admin/AdminClient";
-import { listBackups } from "@/server/services/backup";
+import { listBackups, listDailyBackups } from "@/server/services/backup";
 import { emailConfigured } from "@/server/services/email";
 
 export const metadata = { title: "Administracja — ELEVATE OS" };
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminPage() {
   const user = await requireModule("admin");
 
-  const [users, labels, auditLog, backups, clients, gdprRequests] = await Promise.all([
+  const [users, labels, auditLog, backups, dailyBackups, clients, gdprRequests] = await Promise.all([
     prisma.user.findMany({
       select: {
         id: true,
@@ -34,6 +34,7 @@ export default async function AdminPage() {
       take: 30,
     }),
     listBackups(),
+    listDailyBackups(),
     prisma.client.findMany({
       select: { id: true, name: true, anonymizedAt: true },
       orderBy: { name: "asc" },
@@ -61,6 +62,7 @@ export default async function AdminPage() {
       }))}
       labels={labels}
       backups={backups}
+      dailyBackups={dailyBackups}
       gdprClients={clients.map((c) => ({
         id: c.id,
         label: c.name,

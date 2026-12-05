@@ -32,8 +32,8 @@ npm run dev               # http://localhost:3002
 > (`node ./node_modules/next/dist/bin/next dev`), a nie przez `node_modules/.bin`. `npx` w tym
 > katalogu **nie zadziała**. Zmiana nazwy katalogu na `TODO-CRM_AY` usunęłaby ten wyjątek.
 
-`npm run dev` robi najpierw kopię zapasową bazy (raz na dobę), potem startuje serwer.
-Samą kopię wywołasz przez `npm run backup`.
+`npm run dev` robi najpierw dzisiejszą kopię zapasową bazy (jeśli jeszcze jej nie ma), potem
+startuje serwer. Samą kopię wywołasz przez `npm run backup`.
 
 ---
 
@@ -67,14 +67,15 @@ Render robi to sam (patrz `render.yaml`).
 | Baza Postgres | kasowana po 30 dniach, **bez kopii zapasowych** | plan `starter` przed wprowadzeniem prawdziwych danych |
 | Usługa web | usypia po 15 min bezczynności, zimny start ~30 s | plan `starter` |
 | Zadania cron | niedostępne | do tego czasu Administrator uruchamia skan i sprzątanie z panelu |
-| Dysk | efemeryczny — znika przy wdrożeniu | kopie zapasowe pobierasz na swój dysk (tak działa panel) |
+| Dysk | efemeryczny — znika przy wdrożeniu | kopie dzienne leżą w bazie; poza serwer trafiają, gdy pobierzesz je z panelu |
 
 ### Kopie zapasowe po migracji
 
 Na SQLite robiliśmy `VACUUM INTO`. Na Postgresie kopia to **zrzut logiczny wszystkich tabel
 w JSON**, robiony przez Prismę — bez zależności od `pg_dump`, którego obraz Rendera nie ma.
-Administrator pobiera go na swój dysk. To uzupełnienie kopii zarządzanych przez Render,
-nie ich zamiennik.
+Raz dziennie powstaje sama i leży w bazie 14 dni (szczegóły w sekcji „Kopie zapasowe” niżej).
+To uzupełnienie kopii zarządzanych przez Render, nie ich zamiennik — kopia w tej samej bazie
+nie przetrwa utraty bazy (na planie free: skasowania po 30 dniach).
 
 ---
 
@@ -399,17 +400,36 @@ odnotował `override: true`.
 rejestracja czasu i historia wpisów w jednym miejscu.
 
 ### Kopie zapasowe (spec 10)
-[`src/server/services/backup.ts`](src/server/services/backup.ts) — kopia robiona przez
-`VACUUM INTO`, czyli **spójna przy żywej bazie**; zwykłe skopiowanie pliku przy otwartym WAL
-dałoby kopię niespójną. Trzymamy dziesięć ostatnich, starsze kasujemy.
+[`src/server/services/backup.ts`](src/server/services/backup.ts) — zrzut logiczny wszystkich
+tabel w JSON (format `elevate-os-backup-v1`), robiony przez Prismę.
 
-- **Automatyczna przy starcie** — [`scripts/startup-backup.ts`](scripts/startup-backup.ts)
-  odpalany przez `npm run dev` / `npm run start` przed serwerem. Raz na dobę, żeby restart
-  w pętli nie zasypał dysku.
-- **Ręczna na żądanie** — z zakładki „Platforma" w panelu administracyjnym.
+- **Dzienna, automatyczna** — raz dziennie, trzymana **w bazie** (tabela `kopie_dzienne`,
+  gzip, ~8× mniej niż JSON) przez **14 dni**; starsze kasujemy przy kolejnej. Plan free
+  Rendera nie ma crona ani trwałego dysku, więc kopię wyzwala **pierwszy ruch dnia**:
+  wejście w aplikację (po wysłaniu strony, przez `after`), odświeżenie feedu kalendarza
+  (Google/Outlook odpytują go same co kilka godzin), skan powiadomień i `npm run backup`.
+  Dzień bez żadnego ruchu to dzień bez zmian w danych, więc nic nie ginie. Sprawdzenie
+  najwyżej raz na 10 minut na proces; unikalny dzień w bazie pilnuje, żeby dwie instancje
+  nie zrobiły dwóch kopii. Kopie pobiera Administrator z zakładki „Platforma” — każde
+  pobranie trafia do dziennika (`BACKUP_DOWNLOAD`).
+- **Ręczna na żądanie** — „Pobierz kopię teraz” w tej samej zakładce, od razu na dysk
+  Administratora.
+- Z ustawionym `BACKUP_DIR` (trwały wolumen) obie trafiają też na dysk serwera — trzymamy
+  dziesięć ostatnich plików.
 
-Zweryfikowane: kopia otwarta niezależnym klientem SQLite zawiera komplet danych
-(5 projektów, 14 zadań, 4 klientów).
+W kopii nie ma połączeń z Google (tokeny działają tylko z tym samym `AUTH_SECRET` — po
+odtworzeniu konto łączy się ponownie), jednorazowych linków logowania ani prób logowania.
+
+**Czego kopia dzienna nie załatwia:** leży w tej samej bazie, więc chroni przed pomyłką
+w danych (usunięcie, zła migracja), nie przed utratą całej bazy. Na to: płatny plan bazy
+z kopiami Rendera albo regularnie pobierana kopia.
+
+**RODO:** dane osoby zanonimizowanej zostają w kopiach dziennych najdłużej 14 dni. Po
+odtworzeniu bazy z kopii trzeba ponowić anonimizacje z rejestru żądań (`zadania_rodo`).
+
+Zweryfikowane: kopia powstaje raz dziennie z każdego z czterech wyzwalaczy, druga tego
+samego dnia się nie robi (także przy trzech procesach naraz), retencja zostawia 14 najnowszych,
+pobrana kopia ma komplet tabel, a konsultant nie pobierze ani nie zobaczy listy.
 
 ### Kalendarz — dwie ścieżki (spec 09)
 
@@ -538,7 +558,7 @@ Zakres specyfikacji jest domknięty. Poza nim zostaje:
 | Zakres | Stan |
 |---|---|
 | Migracja na Postgres/Supabase | schemat kompatybilny; do zmiany: `provider` w schemacie, adapter w [`prisma.ts`](src/lib/prisma.ts), `VACUUM INTO` → `pg_dump` w [`backup.ts`](src/server/services/backup.ts) |
-| Odtworzenie z kopii przez interfejs | kopie powstają i są weryfikowalne, ale przywracanie robi się ręcznie na serwerze |
+| Odtworzenie z kopii przez interfejs | kopie dzienne powstają same i da się je pobrać, ale przywracanie robi się ręcznie |
 | Wysyłka poczty w produkcji | kod gotowy, wymaga `RESEND_API_KEY` i `EMAIL_FROM` — bez niej nie ma logowania linkiem, a link do hasła administrator przekazuje sam |
 | Logowanie Google i synchronizacja Kalendarza w produkcji | kod gotowy i przetestowany na podstawionym API Google; wymaga klienta OAuth z Google Cloud Console oraz `AUTH_GOOGLE_ID` i `AUTH_GOOGLE_SECRET` (instrukcja wyżej) |
 | Zmiana reguły istniejącej serii | regułę ustala się przy zakładaniu; zmiana częstotliwości = „Zakończ powtarzanie” i nowa seria (dane i godzinę zmienia „to i kolejne”) |

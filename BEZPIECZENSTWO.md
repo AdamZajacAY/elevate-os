@@ -125,13 +125,19 @@ retencji 2 lat.
 
 ## 8. Kopie zapasowe
 
-Kopia robiona przez `VACUUM INTO` — **spójna przy żywej bazie**; zwykłe skopiowanie pliku
-przy otwartym WAL dałoby kopię niespójną. Automatyczna przy starcie (raz na dobę) i ręczna
-z panelu. Trzymamy dziesięć ostatnich.
+Zrzut logiczny wszystkich tabel w JSON. **Dzienna** robi się sama przy pierwszym ruchu dnia
+i leży w bazie (gzip) przez 14 dni; **ręczną** Administrator pobiera z panelu. Pobierać
+kopie może wyłącznie Administrator, a każde pobranie trafia do dziennika audytu.
 
-> **Do zrobienia przed produkcją:** kopie leżą w katalogu `backups/` na tym samym dysku co
-> baza. Produkcyjnie muszą trafiać poza serwer i być szyfrowane — pełna kopia bazy zawiera
-> wszystkie dane osobowe.
+- W kopii są wszystkie dane osobowe i skróty haseł; nie ma tokenów Google ani linków
+  logowania.
+- Dane osoby zanonimizowanej zostają w kopiach dziennych najdłużej 14 dni — po tym czasie
+  kopia z nimi jest kasowana. Po odtworzeniu bazy z kopii trzeba ponowić anonimizacje
+  z rejestru żądań RODO.
+
+> **Do zrobienia przed produkcją:** kopia dzienna leży w tej samej bazie, więc nie chroni
+> przed jej utratą. Kopie poza serwerem — plan bazy z kopiami hostingu albo regularnie
+> pobierana kopia przechowywana w zaszyfrowanym miejscu.
 
 ---
 
@@ -199,7 +205,7 @@ klientów — wychodzi poza kontrolowany kanał.
 
 | Obszar | Stan |
 |---|---|
-| Kopie zapasowe poza serwerem, szyfrowane | kopie działają lokalnie; wysyłka na zewnątrz niezrobiona |
+| Kopie zapasowe poza serwerem, szyfrowane | kopia dzienna jest automatyczna, ale leży w tej samej bazie; wysyłka na zewnątrz niezrobiona |
 | Odtworzenie z kopii przez interfejs | robi się ręcznie na serwerze |
 | Umowy powierzenia z podprocesorami | Google, dostawca poczty, hosting — do zawarcia |
 | Polityka prywatności i klauzule informacyjne | do napisania i zatwierdzenia |
