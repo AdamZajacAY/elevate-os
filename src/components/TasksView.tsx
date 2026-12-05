@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/Card";
@@ -101,10 +101,31 @@ export function TasksView({
   const [kind, setKind] = useState(initialKind);
   const [rows, setRows] = useState(tasks);
 
+  // Kolejka zmian per zadanie: szybkie klikniecia strzalek ida do serwera po kolei —
+  // rownolegle odpowiedzi moglyby przyjsc w innej kolejnosci i karta wyladowalaby nie tam.
+  const pending = useRef(new Map<string, Promise<void>>());
+  // Statusy zmienione na tablicy, ktorych serwer jeszcze nie potwierdzil. Odswiezenie
+  // po pierwszym ruchu potrafi przyjsc juz po drugim i cofaloby karte o kolumne.
+  const optimistic = useRef(new Map<string, string>());
+  // Status sprzed zamkniecia — odznaczenie checkboxa wraca tam, a nie zawsze do "Do zrobienia".
+  const statusBeforeDone = useRef(new Map<string, TaskStatus>());
+
   // `router.refresh()` przerysowuje komponent serwerowy, ale React zachowuje stan
   // kliencki — bez tej synchronizacji nowo utworzone zadanie bylo niewidoczne
-  // az do pelnego przeladowania strony.
-  useEffect(() => setRows(tasks), [tasks]);
+  // az do pelnego przeladowania strony. Niepotwierdzone zmiany statusu zostaja na wierzchu.
+  useEffect(() => {
+    setRows(
+      tasks.map((t) => {
+        const want = optimistic.current.get(t.id);
+        if (want === undefined) return t;
+        if (t.status === want && !pending.current.has(t.id)) {
+          optimistic.current.delete(t.id);
+          return t;
+        }
+        return { ...t, status: want };
+      }),
+    );
+  }, [tasks]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [allOccurrences, setAllOccurrences] = useState(false);
@@ -140,24 +161,57 @@ export function TasksView({
     router.replace(query ? `/tasks?${query}` : "/tasks", { scroll: false });
   }
 
-  /** Zmiana statusu wprost na tablicy — optymistycznie, z cofnieciem przy odmowie. */
-  async function moveTask(taskId: string, status: TaskStatus) {
-    const before = rows;
+  /**
+   * Zmiana statusu wprost na tablicy (strzalki, przeciagniecie, lista statusow, checkbox) —
+   * optymistycznie, z cofnieciem przy odmowie.
+   */
+  function moveTask(taskId: string, status: TaskStatus) {
+    const current = rows.find((t) => t.id === taskId);
+    if (!current || current.status === status) return;
+    const from = current.status;
+    if (status === "DONE") statusBeforeDone.current.set(taskId, from as TaskStatus);
+    optimistic.current.set(taskId, status);
     setRows((prev) => prev.map((t) => (t.id === taskId ? { ...t, status } : t)));
     setError(null);
 
-    const res = await fetch(`/api/tasks/${taskId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
+    // Cofamy tylko to zadanie — inne karty mogly sie w tym czasie ruszyc.
+    const revert = (message: string) => {
+      optimistic.current.delete(taskId);
+      setRows((prev) => prev.map((t) => (t.id === taskId ? { ...t, status: from } : t)));
+      setError(message);
+    };
+    const send = async () => {
+      try {
+        const res = await fetch(`/api/tasks/${taskId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        });
+        if (res.ok) return;
+        const body = await res.json().catch(() => ({}));
+        revert(body.error ?? "Nie udało się zmienić statusu zadania.");
+      } catch {
+        revert("Brak połączenia z serwerem — status nie został zmieniony.");
+      }
+    };
+
+    const job = (pending.current.get(taskId) ?? Promise.resolve()).then(send);
+    pending.current.set(taskId, job);
+    void job.then(() => {
+      // Odswiezenie dopiero po ostatniej zmianie tego zadania — wczesniejsze nadpisaloby
+      // karte stanem serwera sprzed kolejnego klikniecia.
+      if (pending.current.get(taskId) !== job) return;
+      pending.current.delete(taskId);
+      router.refresh();
     });
-    if (!res.ok) {
-      setRows(before);
-      const body = await res.json().catch(() => ({}));
-      setError(body.error ?? "Nie udało się zmienić statusu zadania.");
-      return;
-    }
-    router.refresh();
+  }
+
+  /** Checkbox na karcie i w liscie: zamyka zadanie albo otwiera je z powrotem. */
+  function toggleDone(task: TaskRow) {
+    if (task.status !== "DONE") return moveTask(task.id, "DONE");
+    const back = statusBeforeDone.current.get(task.id) ?? "TODO";
+    statusBeforeDone.current.delete(task.id);
+    moveTask(task.id, back);
   }
 
   const selectClass =
@@ -273,11 +327,17 @@ export function TasksView({
         <KanbanBoard
           tasks={visible}
           onMove={moveTask}
+          onToggleDone={toggleDone}
           currentUserId={currentUserId}
           canOpenClients={canOpenClients}
         />
       ) : (
-        <TaskList tasks={visible} currentUserId={currentUserId} canOpenClients={canOpenClients} />
+        <TaskList
+          tasks={visible}
+          onToggleDone={toggleDone}
+          currentUserId={currentUserId}
+          canOpenClients={canOpenClients}
+        />
       )}
 
       {dialogOpen && (
@@ -307,6 +367,7 @@ function ContextLabel({ task, canOpenClients }: { task: TaskRow; canOpenClients:
     return (
       <Link
         href={`/projects/${task.projectId}`}
+        draggable={false}
         title={task.projectName ?? undefined}
         className="font-mono text-[10.5px] text-accent hover:underline"
       >
@@ -328,7 +389,7 @@ function ContextLabel({ task, canOpenClients }: { task: TaskRow; canOpenClients:
       title={[task.clientName, task.opportunityTitle].filter(Boolean).join(" · ")}
     >
       {canOpenClients && task.clientId ? (
-        <Link href={`/crm/clients/${task.clientId}`} className="hover:text-accent">
+        <Link href={`/crm/clients/${task.clientId}`} draggable={false} className="hover:text-accent">
           {label}
         </Link>
       ) : (
@@ -361,17 +422,92 @@ function PeopleLabel({ task, currentUserId }: { task: TaskRow; currentUserId: st
   );
 }
 
+/** Typ danych przeciaganej karty — Firefox nie zacznie przeciagania bez `setData`. */
+const DRAG_TYPE = "application/x-elevate-task";
+
+/** Checkbox zamykajacy zadanie — ten sam wyglad co na karcie klienta w CRM. */
+function DoneCheckbox({
+  task,
+  onToggleDone,
+  className = "",
+}: {
+  task: TaskRow;
+  onToggleDone: (task: TaskRow) => void;
+  className?: string;
+}) {
+  const done = task.status === "DONE";
+  return (
+    <input
+      type="checkbox"
+      checked={done}
+      onChange={() => onToggleDone(task)}
+      aria-label={done ? `Otwórz ponownie: ${task.title}` : `Oznacz jako zrobione: ${task.title}`}
+      title={done ? "Otwórz ponownie" : "Oznacz jako zrobione"}
+      className={`h-4 w-4 shrink-0 cursor-pointer accent-[var(--accent)] ${className}`}
+    />
+  );
+}
+
+/** Strzalka przesuwajaca karte do sasiedniej kolumny tablicy. */
+function MoveButton({
+  direction,
+  target,
+  onMove,
+}: {
+  direction: "left" | "right";
+  target: TaskStatus | null;
+  onMove: (status: TaskStatus) => void;
+}) {
+  const label = `Przesuń ${direction === "left" ? "w lewo" : "w prawo"}${
+    target ? `: ${TASK_STATUS_LABEL[target]}` : ""
+  }`;
+  return (
+    <button
+      type="button"
+      disabled={!target}
+      onClick={() => target && onMove(target)}
+      aria-label={label}
+      title={target ? label : undefined}
+      className="flex h-[26px] w-[26px] shrink-0 items-center justify-center border border-border bg-bg text-ink-soft hover:border-accent hover:text-accent disabled:pointer-events-none disabled:opacity-30"
+    >
+      <svg
+        viewBox="0 0 16 16"
+        width="12"
+        height="12"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="square"
+      >
+        <path d={direction === "left" ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5"} />
+      </svg>
+    </button>
+  );
+}
+
 function KanbanBoard({
   tasks,
   onMove,
+  onToggleDone,
   currentUserId,
   canOpenClients,
 }: {
   tasks: TaskRow[];
   onMove: (id: string, status: TaskStatus) => void;
+  onToggleDone: (task: TaskRow) => void;
   currentUserId: string;
   canOpenClients: boolean;
 }) {
+  // Przeciaganie: ktora karta jest w drodze i nad ktora kolumna wisi — do podswietlenia celu.
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [overColumn, setOverColumn] = useState<TaskStatus | null>(null);
+
+  function endDrag() {
+    setDraggingId(null);
+    setOverColumn(null);
+  }
+
   return (
     // Sciezki z minimum, nie `grid-cols-5` (minmax(0,1fr)): przy 1280 px piec kolumn
     // po 220 px sie nie miescilo i karty nachodzily na sasiednie kolumny.
@@ -379,7 +515,33 @@ function KanbanBoard({
       {KANBAN_COLUMNS.map((column) => {
         const columnTasks = tasks.filter((t) => t.status === column);
         return (
-          <div key={column} className="min-w-0">
+          <div
+            key={column}
+            // Cala kolumna jest celem upuszczenia (siatka rozciaga ja do wysokosci najdluzszej).
+            onDragOver={(e) => {
+              // Tylko nasze karty, nie pliki ani zaznaczony tekst. Typ danych, nie stan
+              // `draggingId` — pierwszy dragover potrafi przyjsc, zanim React zapisze stan,
+              // i wtedy kolumna nie przyjmowala upuszczenia.
+              if (!Array.from(e.dataTransfer.types).includes(DRAG_TYPE)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (overColumn !== column) setOverColumn(column);
+            }}
+            onDragLeave={(e) => {
+              // dragleave leci tez przy wejsciu na karte wewnatrz kolumny — te pomijamy.
+              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+              setOverColumn((c) => (c === column ? null : c));
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              const id = e.dataTransfer.getData(DRAG_TYPE) || draggingId;
+              endDrag();
+              if (id) onMove(id, column);
+            }}
+            className={`min-w-0 pb-2 transition-colors ${
+              overColumn === column ? "bg-accent-soft outline-2 outline-offset-2 outline-dashed outline-accent" : ""
+            }`}
+          >
             <div className="mb-2 flex items-center justify-between px-1">
               <span className="font-mono text-[10.5px] uppercase tracking-wider text-muted">
                 {TASK_STATUS_LABEL[column]}
@@ -392,13 +554,17 @@ function KanbanBoard({
                   key={task.id}
                   task={task}
                   onMove={onMove}
+                  onToggleDone={onToggleDone}
+                  dragging={draggingId === task.id}
+                  onDragStart={() => setDraggingId(task.id)}
+                  onDragEnd={endDrag}
                   currentUserId={currentUserId}
                   canOpenClients={canOpenClients}
                 />
               ))}
               {columnTasks.length === 0 && (
                 <div className="rounded-xl border border-dashed border-border px-3 py-5 text-center text-[12px] text-muted">
-                  pusto
+                  {draggingId ? "upuść tutaj" : "pusto"}
                 </div>
               )}
             </div>
@@ -412,19 +578,41 @@ function KanbanBoard({
 function TaskCard({
   task,
   onMove,
+  onToggleDone,
+  dragging,
+  onDragStart,
+  onDragEnd,
   currentUserId,
   canOpenClients,
 }: {
   task: TaskRow;
   onMove: (id: string, status: TaskStatus) => void;
+  onToggleDone: (task: TaskRow) => void;
+  dragging: boolean;
+  onDragStart: () => void;
+  onDragEnd: () => void;
   currentUserId: string;
   canOpenClients: boolean;
 }) {
   const overdue = isOverdue(task.dueDate, task.status);
+  const done = task.status === "DONE";
+  // Sasiednie kolumny tablicy — cele strzalek.
+  const index = KANBAN_COLUMNS.indexOf(task.status as TaskStatus);
+  const prev = index > 0 ? KANBAN_COLUMNS[index - 1] : null;
+  const next = index >= 0 && index < KANBAN_COLUMNS.length - 1 ? KANBAN_COLUMNS[index + 1] : null;
 
   return (
     <div
-      className={`rounded-xl border border-border bg-surface p-3 shadow-card ${overdue ? OVERDUE_CARD : ""}`}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData(DRAG_TYPE, task.id);
+        e.dataTransfer.effectAllowed = "move";
+        onDragStart();
+      }}
+      onDragEnd={onDragEnd}
+      className={`cursor-grab rounded-xl border border-border bg-surface p-3 shadow-card active:cursor-grabbing ${
+        overdue ? OVERDUE_CARD : ""
+      } ${dragging ? "opacity-40" : ""}`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
@@ -432,12 +620,18 @@ function TaskCard({
         </div>
         <Pill tone={priorityTone(task.priority)}>{labelOf(PRIORITY_LABEL, task.priority)}</Pill>
       </div>
-      <Link
-        href={`/tasks/${task.id}`}
-        className="mt-1.5 block text-[13px] font-medium leading-snug text-ink hover:text-accent"
-      >
-        {task.title}
-      </Link>
+      <div className="mt-1.5 flex items-start gap-2">
+        <DoneCheckbox task={task} onToggleDone={onToggleDone} className="mt-px" />
+        <Link
+          href={`/tasks/${task.id}`}
+          draggable={false}
+          className={`block min-w-0 text-[13px] font-medium leading-snug hover:text-accent ${
+            done ? "text-muted line-through" : "text-ink"
+          }`}
+        >
+          {task.title}
+        </Link>
+      </div>
       {(task.kind !== "TASK" || overdue || task.seriesLabel) && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           <TaskKindTag kind={task.kind} />
@@ -453,28 +647,36 @@ function TaskCard({
           <WhenLines startAt={task.startAt} dueDate={task.dueDate} hasTime={task.hasTime} empty="—" />
         </span>
       </div>
-      <select
-        value={task.status}
-        onChange={(e) => onMove(task.id, e.target.value as TaskStatus)}
-        aria-label={`Zmień status zadania ${task.code}`}
-        className="mt-2.5 w-full rounded-lg border border-border bg-bg px-2 py-1 text-[11.5px] text-ink-soft outline-none focus:border-accent"
-      >
-        {KANBAN_COLUMNS.map((s) => (
-          <option key={s} value={s}>
-            {TASK_STATUS_LABEL[s]}
-          </option>
-        ))}
-      </select>
+      {/* Strzalki do sasiedniej kolumny i lista statusow — dziala tez na telefonie,
+          gdzie przeciaganie nie wchodzi w gre. */}
+      <div className="mt-2.5 flex items-center gap-1">
+        <MoveButton direction="left" target={prev} onMove={(s) => onMove(task.id, s)} />
+        <select
+          value={task.status}
+          onChange={(e) => onMove(task.id, e.target.value as TaskStatus)}
+          aria-label={`Zmień status zadania ${task.code}`}
+          className="h-[26px] min-w-0 flex-1 rounded-lg border border-border bg-bg px-2 py-0 text-[11.5px] text-ink-soft outline-none focus:border-accent"
+        >
+          {KANBAN_COLUMNS.map((s) => (
+            <option key={s} value={s}>
+              {TASK_STATUS_LABEL[s]}
+            </option>
+          ))}
+        </select>
+        <MoveButton direction="right" target={next} onMove={(s) => onMove(task.id, s)} />
+      </div>
     </div>
   );
 }
 
 function TaskList({
   tasks,
+  onToggleDone,
   currentUserId,
   canOpenClients,
 }: {
   tasks: TaskRow[];
+  onToggleDone: (task: TaskRow) => void;
   currentUserId: string;
   canOpenClients: boolean;
 }) {
@@ -482,9 +684,12 @@ function TaskList({
   const showHours = tasks.some((t) => t.projectId !== null);
   return (
     <Card className="overflow-x-auto">
-      <table className={`w-full text-[13px] ${showHours ? "min-w-[960px]" : "min-w-[880px]"}`}>
+      <table className={`w-full text-[13px] ${showHours ? "min-w-[1000px]" : "min-w-[920px]"}`}>
         <thead>
           <tr className="border-b border-border bg-surface-2 text-left font-mono text-[10.5px] uppercase tracking-wider text-muted">
+            <th className="w-10 py-3 pl-4 pr-0">
+              <span className="sr-only">Zrobione</span>
+            </th>
             <th className="px-4 py-3">Kod</th>
             <th className="px-4 py-3">Zadanie</th>
             <th className="px-4 py-3">Kontekst</th>
@@ -503,15 +708,20 @@ function TaskList({
                 key={task.id}
                 className={`border-b border-border last:border-0 hover:bg-surface-2 ${overdue ? "task-overdue" : ""}`}
               >
-                <td
-                  className={`whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-muted ${overdue ? "task-overdue-bar" : ""}`}
-                >
+                {/* Czerwony pasek po terminie idzie na pierwsza komorke wiersza. */}
+                <td className={`py-2.5 pl-4 pr-0 ${overdue ? "task-overdue-bar" : ""}`}>
+                  <DoneCheckbox task={task} onToggleDone={onToggleDone} className="block" />
+                </td>
+                <td className="whitespace-nowrap px-4 py-2.5 font-mono text-[11px] text-muted">
                   <Link href={`/tasks/${task.id}`} className="hover:text-accent">
                     {task.code}
                   </Link>
                 </td>
                 <td className="min-w-[200px] px-4 py-2.5">
-                  <Link href={`/tasks/${task.id}`} className="text-ink hover:text-accent">
+                  <Link
+                    href={`/tasks/${task.id}`}
+                    className={`hover:text-accent ${task.status === "DONE" ? "text-muted line-through" : "text-ink"}`}
+                  >
                     {task.title}
                   </Link>
                   {/* Etykiety przy tytule, nie w kolumnie terminu — ta bywa poza ekranem
@@ -537,7 +747,7 @@ function TaskList({
                     {labelOf(PRIORITY_LABEL, task.priority)}
                   </Pill>
                 </td>
-                <td className="px-4 py-2.5 text-ink-soft">
+                <td className="whitespace-nowrap px-4 py-2.5 text-ink-soft">
                   {labelOf(TASK_STATUS_LABEL, task.status)}
                 </td>
                 {showHours && (

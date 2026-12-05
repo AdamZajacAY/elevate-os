@@ -129,7 +129,11 @@ z `contractValue: null`; próba założenia projektu przez konsultanta kończy s
   ([`src/server/services/checklist.ts`](src/server/services/checklist.ts)) — sześć szablonów
   w seedzie, 38 pozycji łącznie.
 - Zadania w trzech widokach: **Kanban**, **Lista**, **Moje zadania**, ze zmianą statusu wprost
-  na tablicy (optymistyczną, z cofnięciem przy odmowie serwera).
+  na tablicy (optymistyczną, z cofnięciem przy odmowie serwera). Na tablicy kartę przesuwa się
+  przeciągnięciem do innej kolumny, strzałkami ‹ › do sąsiedniej (działają też na telefonie) albo
+  listą statusów. Checkbox na karcie i w liście zamyka zadanie; odznaczenie przywraca status
+  sprzed zamknięcia. Szybkie kliknięcia idą do serwera po kolei, a spóźnione odświeżenie
+  strony nie cofa karty.
 - **Harmonogram wieloprojektowy** (Gantt) — etapy wszystkich widocznych projektów na wspólnej osi,
   z linią dnia dzisiejszego i kamieniami milowymi jako rombami.
 - Rejestr ryzyk i kamieni milowych na karcie projektu.
