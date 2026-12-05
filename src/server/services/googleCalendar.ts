@@ -3,7 +3,11 @@ import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { Role } from "@/lib/domain";
 import { projectScopeWhere } from "@/lib/rbac";
-import { getValidAccessToken, googleCalendarConfigured } from "@/server/services/googleOAuth";
+import {
+  getValidAccessToken,
+  googleCalendarConfigured,
+  hasCalendarScope,
+} from "@/server/services/googleOAuth";
 import {
   collectScheduledTasks,
   SCHEDULED_HISTORY_DAYS,
@@ -286,6 +290,12 @@ async function listOwnEventIds(accessToken: string, calendarId: string, timeMin:
  * ten sam zakres czasu co feed — starszej historii nie ruszamy.
  */
 export async function syncToGoogleCalendar(userId: string, role: Role): Promise<SyncResult> {
+  const granted = await prisma.googleCalendarLink.findUnique({ where: { userId }, select: { scope: true } });
+  if (granted && !hasCalendarScope(granted.scope)) {
+    throw new Error(
+      "Połączenie z Google nie ma uprawnienia do kalendarza „ELEVATE OS” — kliknij „Rozłącz” i połącz konto ponownie (przy zgodzie zostaw zaznaczony dostęp do kalendarza).",
+    );
+  }
   const accessToken = await getValidAccessToken(userId);
   if (!accessToken) {
     throw new Error("Brak ważnego połączenia z Google — połącz konto ponownie");
@@ -347,10 +357,11 @@ export async function pushTasksToGoogle(taskIds: string[], alsoUserIds: string[]
 
   const links = await prisma.googleCalendarLink.findMany({
     where: { userId: { in: [...userIds] }, calendarId: { not: null }, user: { isActive: true } },
-    select: { userId: true, calendarId: true },
+    select: { userId: true, calendarId: true, scope: true },
   });
 
   for (const link of links) {
+    if (!hasCalendarScope(link.scope)) continue;
     try {
       const accessToken = await getValidAccessToken(link.userId);
       if (!accessToken) continue;

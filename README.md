@@ -418,6 +418,10 @@ ELEVATE OS zakłada w koncie użytkownika **osobny kalendarz „ELEVATE OS”** 
 kamienie milowe, spotkania i terminy projektów. Nie mieszamy terminów projektowych z kalendarzem
 prywatnym, a odłączenie sprowadza się do usunięcia jednego kalendarza po stronie Google.
 
+- Zakres `calendar.app.created` — zakładanie własnych kalendarzy i wydarzenia **tylko w nich**;
+  aplikacja nie widzi reszty kalendarzy użytkownika. (Pierwotny `calendar.events` nie pozwalał
+  założyć kalendarza — Google odpowiadał 403 „insufficient authentication scopes”. Połączenie
+  sprzed zmiany trzeba rozłączyć i połączyć ponownie; panel mówi to wprost.)
 - Zgoda na kalendarz jest **osobna od logowania**. Logowanie prosi tylko o e-mail i imię; dostęp
   do kalendarza użytkownik nadaje świadomie i może go cofnąć bez tracenia możliwości logowania.
 - Identyfikatory wydarzeń są **deterministyczne** (`sha1` z rodzaju i id encji, przemapowany

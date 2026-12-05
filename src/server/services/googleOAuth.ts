@@ -9,8 +9,18 @@ import { encryptSecret, decryptSecret } from "@/server/services/crypto";
  * go cofnąć bez tracenia możliwości logowania.
  */
 
-/** Zapis wydarzeń w kalendarzu — najwęższy zakres, który wystarcza do synchronizacji. */
-export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.events";
+/**
+ * Najwęższy zakres, który wystarcza: zakładanie własnych kalendarzy i zarządzanie
+ * wydarzeniami tylko w nich. Wcześniejszy `calendar.events` pozwalał wyłącznie na
+ * wydarzenia — założenie kalendarza „ELEVATE OS” kończyło się 403 „insufficient
+ * authentication scopes”. Ten zakres nie daje też wglądu w resztę kalendarzy użytkownika.
+ */
+export const CALENDAR_SCOPE = "https://www.googleapis.com/auth/calendar.app.created";
+
+/** Czy zapisana zgoda obejmuje bieżący zakres — połączenia sprzed zmiany zakresu go nie mają. */
+export function hasCalendarScope(grantedScope: string): boolean {
+  return grantedScope.split(/\s+/).includes(CALENDAR_SCOPE);
+}
 /** Potrzebny, żeby pokazać użytkownikowi, z którym kontem Google spiął narzędzie. */
 const EMAIL_SCOPE = "https://www.googleapis.com/auth/userinfo.email";
 
