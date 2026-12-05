@@ -16,6 +16,10 @@ export default auth((req) => {
     if (isLoggedIn) return Response.redirect(new URL("/dashboard", req.nextUrl));
     return;
   }
+  // Strony z linkow w mailach (logowanie linkiem, ustawienie hasla) dzialaja bez sesji
+  // i autoryzuja sie jednorazowym tokenem. Zalogowanym tez ich nie zabieramy —
+  // ktos moze ustawiac haslo na komputerze, na ktorym jest zalogowany kto inny.
+  if (pathname.startsWith("/login/")) return;
   if (!isLoggedIn) {
     const url = new URL("/login", req.nextUrl);
     url.searchParams.set("callbackUrl", pathname);

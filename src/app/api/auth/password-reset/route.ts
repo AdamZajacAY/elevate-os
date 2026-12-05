@@ -1,0 +1,37 @@
+import bcrypt from "bcryptjs";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { ok, fail } from "@/server/api";
+import { audit } from "@/server/services/audit";
+import { consumeAuthToken } from "@/server/services/authTokens";
+
+const schema = z.object({
+  token: z.string().min(1).max(200),
+  password: z.string().min(10, "Hasło ma minimum 10 znaków").max(128),
+});
+
+/**
+ * Ustawienie nowego hasla z linku wystawionego przez administratora — trasa publiczna,
+ * autoryzuje ja jednorazowy token. Haslo jest walidowane przed zuzyciem tokenu,
+ * zeby za krotkie haslo nie "spalilo" linku.
+ */
+export async function POST(req: Request) {
+  const parsed = schema.safeParse(await req.json().catch(() => ({})));
+  if (!parsed.success) {
+    return fail(422, parsed.error.issues[0]?.message ?? "Nieprawidłowe dane");
+  }
+
+  const user = await consumeAuthToken(parsed.data.token, "PASSWORD_RESET");
+  if (!user) return fail(410, "Link wygasł albo został już użyty. Poproś administratora o nowy.");
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { passwordHash: await bcrypt.hash(parsed.data.password, 12) },
+  });
+  // Nowe haslo zdejmuje blokade po nieudanych probach — inaczej osoba, ktora
+  // wlasnie odzyskala dostep, czekalaby jeszcze kwadrans na pierwsze logowanie.
+  await prisma.loginAttempt.deleteMany({ where: { email: user.email, success: false } });
+  await audit(user.id, "PASSWORD_RESET", "user", user.id);
+
+  return ok({ email: user.email });
+}

@@ -32,6 +32,8 @@ export const RETENTION_DAYS = {
   readNotifications: 30,
   /** Dziennik audytu — dwa lata, zeby dalo sie odtworzyc historie zmian. */
   auditLog: 730,
+  /** Linki z maila (logowanie, haslo) — liczone od wygasniecia; po miesiacu to juz tylko slad. */
+  authTokens: 30,
 } as const;
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -224,6 +226,8 @@ export async function anonymizeUser(userId: string): Promise<void> {
     // Proby logowania sa kluczowane e-mailem — trzeba je skasowac, zanim
     // podmienimy adres, inaczej zostana w bazie z prawdziwym adresem osoby.
     await tx.loginAttempt.deleteMany({ where: { email: user.email } });
+    // Wiszace linki logowania i do hasla — konto bez danych nie moze dac sie przejac.
+    await tx.authToken.deleteMany({ where: { userId } });
 
     await tx.user.update({
       where: { id: userId },
@@ -318,6 +322,7 @@ export async function anonymizeClient(clientId: string): Promise<{ contacts: num
 
 export type CleanupResult = {
   loginAttempts: number;
+  authTokens: number;
   notifications: number;
   auditLog: number;
   clientsFlagged: number;
@@ -337,7 +342,7 @@ function daysAgo(days: number): Date {
  * Zamiast tego zwraca liste przeterminowanych do rozpatrzenia.
  */
 export async function runRetentionCleanup(): Promise<CleanupResult> {
-  const [loginAttempts, notifications, auditLog] = await Promise.all([
+  const [loginAttempts, notifications, auditLog, authTokens] = await Promise.all([
     prisma.loginAttempt.deleteMany({
       where: { createdAt: { lt: daysAgo(RETENTION_DAYS.loginAttempts) } },
     }),
@@ -346,6 +351,9 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
     }),
     prisma.auditLog.deleteMany({
       where: { createdAt: { lt: daysAgo(RETENTION_DAYS.auditLog) } },
+    }),
+    prisma.authToken.deleteMany({
+      where: { expiresAt: { lt: daysAgo(RETENTION_DAYS.authTokens) } },
     }),
   ]);
 
@@ -382,6 +390,7 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
 
   return {
     loginAttempts: loginAttempts.count,
+    authTokens: authTokens.count,
     notifications: notifications.count,
     auditLog: auditLog.count,
     clientsFlagged,

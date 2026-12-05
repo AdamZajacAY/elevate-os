@@ -299,6 +299,36 @@ Konta i role, słowniki konfiguracyjne, dziennik audytu. **Ostatnie aktywne kont
 jest chronione** przed degradacją i dezaktywacją (`409`), także przed usunięciem samego siebie.
 Konto z historią pracy jest dezaktywowane zamiast usuwane.
 
+**Hasła użytkowników** (kolumna „Hasło” w Kontach i rolach). Hasła nie da się „przypomnieć” —
+w bazie jest tylko jego skrót — więc administrator ma dwie drogi:
+- **link do ustawienia hasła**, ważny 48 godzin i jednorazowy. Z działającą pocztą idzie mailem
+  na adres konta i nie wraca do administratora. Bez poczty (albo gdy dostawca odrzuci wiadomość)
+  administrator dostaje link do skopiowania i przekazuje go sam — to nie poszerza jego uprawnień,
+  bo i tak może ustawić hasło ręcznie. Dotychczasowe hasło działa, dopóki osoba nie ustawi nowego.
+- **ręczne ustawienie hasła**, z generatorem 16 znaków bez łatwych do pomylenia liter i cyfr.
+
+Ustawienie nowego hasła (obiema drogami) unieważnia wcześniej wysłane linki i zdejmuje blokadę
+po nieudanych próbach logowania. Wpisy w dzienniku audytu: `PASSWORD_LINK`, `PASSWORD_RESET`,
+`UPDATE` z `passwordChanged`; samo hasło nigdy tam nie trafia.
+
+### Logowanie linkiem z e-maila (magic link) — poza specyfikacją v1.0 (grudzień 2026)
+Na ekranie logowania „Zaloguj linkiem z e-maila” — link ważny 15 minut, jednorazowy. Działa
+**tylko z pocztą** (`RESEND_API_KEY` i `EMAIL_FROM`); bez niej przycisk się nie pokazuje.
+- Własne tokeny zamiast providera e-mail z Auth.js — ten wymaga adaptera z własnym schematem
+  użytkowników, który kłóci się z naszym. Token: 32 losowe bajty, w bazie (`tokeny_logowania`,
+  migracja `7_linki_logowania`) tylko skrót SHA-256. Wspólna tabela dla linków logowania i do hasła.
+- **Samo otwarcie linku nie loguje.** Strona `/login/link` pokazuje przycisk, a token zużywa
+  dopiero kliknięcie (POST do NextAuth, provider `magic-link`). Skanery poczty — np. ochrona
+  linków w Outlooku — otwierają linki przed człowiekiem i zużyłyby jednorazowy token.
+- Zużycie jest warunkowe (`usedAt IS NULL`), więc dwa równoległe kliknięcia nie dadzą dwóch sesji.
+  Nowy link unieważnia poprzedni; link nie działa dla konta nieaktywnego ani zanonimizowanego.
+- Odpowiedź na prośbę o link jest zawsze ta sama — formularz nie zdradza, czy konto istnieje.
+  Limit: 3 linki na konto w ciągu 15 minut, żeby nie dało się zasypać czyjejś skrzynki.
+- Powrót po zalogowaniu (`next`) przyjmuje wyłącznie ścieżki względne — link nie może
+  przekierować poza aplikację.
+- Strony `/login/*` działają bez sesji (wyjątek w middleware); trasy API leżą pod `/api/auth/*`,
+  które middleware i tak pomija.
+
 ### Powiadomienia, notatki i komentarze (spec 03/05) — Faza 5
 [`src/server/services/notifications.ts`](src/server/services/notifications.ts) — dwa źródła
 powiadomień:
@@ -442,7 +472,7 @@ Zakres specyfikacji jest domknięty. Poza nim zostaje:
 |---|---|
 | Migracja na Postgres/Supabase | schemat kompatybilny; do zmiany: `provider` w schemacie, adapter w [`prisma.ts`](src/lib/prisma.ts), `VACUUM INTO` → `pg_dump` w [`backup.ts`](src/server/services/backup.ts) |
 | Odtworzenie z kopii przez interfejs | kopie powstają i są weryfikowalne, ale przywracanie robi się ręcznie na serwerze |
-| Wysyłka poczty w produkcji | kod gotowy, wymaga `RESEND_API_KEY` i `EMAIL_FROM` |
+| Wysyłka poczty w produkcji | kod gotowy, wymaga `RESEND_API_KEY` i `EMAIL_FROM` — bez niej nie ma logowania linkiem, a link do hasła administrator przekazuje sam |
 | Logowanie Google i synchronizacja Kalendarza w produkcji | kod gotowy i przetestowany do granicy Google; wymaga `AUTH_GOOGLE_ID` i `AUTH_GOOGLE_SECRET` z Google Cloud Console |
 
 ### Znane ostrzeżenie buildu

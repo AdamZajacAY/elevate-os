@@ -9,6 +9,7 @@ import { readError } from "@/components/crm/Dialog";
 import { ROLES, ROLE_LABEL } from "@/lib/domain";
 import { formatMoney, formatDate } from "@/lib/format";
 import { NewUserDialog } from "@/components/admin/NewUserDialog";
+import { PasswordDialog } from "@/components/admin/PasswordDialog";
 import { BackupsPanel } from "@/components/admin/BackupsPanel";
 import { CalendarPanel } from "@/components/admin/CalendarPanel";
 import { GdprPanel } from "@/components/admin/GdprPanel";
@@ -64,6 +65,7 @@ export function AdminClient({
   gdprClients,
   gdprRequests,
   currentUserId,
+  emailEnabled,
 }: {
   users: UserRow[];
   labels: Label[];
@@ -81,10 +83,13 @@ export function AdminClient({
     createdAt: string;
   }[];
   currentUserId: string;
+  /** Czy na wdrozeniu dziala poczta — bez niej link do hasla przekazuje administrator. */
+  emailEnabled: boolean;
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("konta");
   const [newUserOpen, setNewUserOpen] = useState(false);
+  const [passwordUser, setPasswordUser] = useState<UserRow | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   /**
@@ -172,7 +177,7 @@ export function AdminClient({
 
       {tab === "konta" && (
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-[900px] text-[13px]">
+          <table className="w-full min-w-[1000px] text-[13px]">
             <thead>
               <tr className="border-b border-border bg-surface-2 text-left font-mono text-[10.5px] uppercase tracking-wider text-muted">
                 <th className="px-4 py-3">Osoba</th>
@@ -181,6 +186,7 @@ export function AdminClient({
                 <th className="px-4 py-3 text-right">Stawka</th>
                 <th className="px-4 py-3 text-right">Projekty</th>
                 <th className="px-4 py-3">Ostatnie logowanie</th>
+                <th className="px-4 py-3">Hasło</th>
                 <th className="px-4 py-3">Konto</th>
               </tr>
             </thead>
@@ -228,6 +234,20 @@ export function AdminClient({
                     </td>
                     <td className="px-4 py-2.5 font-mono text-[11px] text-muted">
                       {u.lastLoginAt ? formatDate(u.lastLoginAt) : "nigdy"}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      {u.anonymized ? (
+                        <span className="text-[11.5px] text-muted">—</span>
+                      ) : (
+                        <button
+                          onClick={() => setPasswordUser(u)}
+                          disabled={!u.isActive}
+                          title={u.isActive ? undefined : "Najpierw aktywuj konto"}
+                          className="text-[11.5px] font-semibold text-accent hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
+                        >
+                          Zmień / wyślij link
+                        </button>
+                      )}
                     </td>
                     <td className="px-4 py-2.5">
                       {isLastAdmin ? (
@@ -355,6 +375,17 @@ export function AdminClient({
           onClose={() => setNewUserOpen(false)}
           onCreated={() => {
             setNewUserOpen(false);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {passwordUser && (
+        <PasswordDialog
+          user={passwordUser}
+          emailEnabled={emailEnabled}
+          onClose={() => {
+            setPasswordUser(null);
             router.refresh();
           }}
         />

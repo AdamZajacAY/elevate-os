@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/server/session";
 import { AdminClient } from "@/components/admin/AdminClient";
 import { listBackups } from "@/server/services/backup";
+import { emailConfigured } from "@/server/services/email";
 
 export const metadata = { title: "Administracja — ELEVATE OS" };
 export const dynamic = "force-dynamic";
@@ -43,6 +44,7 @@ export default async function AdminPage() {
   return (
     <AdminClient
       currentUserId={user.id}
+      emailEnabled={emailConfigured()}
       users={users.map((u) => ({
         id: u.id,
         email: u.email,

@@ -92,13 +92,15 @@ export function GdprPanel({
     }
     const r = (await res.json()) as {
       loginAttempts: number;
+      authTokens: number;
       notifications: number;
       auditLog: number;
       clientsFlagged: number;
       clientsOverdue: string[];
     };
     setMessage(
-      `Usunięto: próby logowania ${r.loginAttempts}, powiadomienia ${r.notifications}, ` +
+      `Usunięto: próby logowania ${r.loginAttempts}, linki logowania ${r.authTokens}, ` +
+        `powiadomienia ${r.notifications}, ` +
         `wpisy audytu ${r.auditLog}. Oznaczono ${r.clientsFlagged} klientów datą końca retencji.` +
         (r.clientsOverdue.length > 0
           ? ` Do rozpatrzenia (okres minął): ${r.clientsOverdue.join(", ")}.`

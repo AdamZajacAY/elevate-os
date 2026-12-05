@@ -6,6 +6,8 @@ import { prisma } from "@/lib/prisma";
 import { authConfig } from "@/lib/auth.config";
 import { checkLoginRateLimit, recordLoginAttempt, clientIp } from "@/server/services/loginGuard";
 import { audit } from "@/server/services/audit";
+import { consumeAuthToken } from "@/server/services/authTokens";
+import { emailConfigured } from "@/server/services/email";
 
 /**
  * Logowanie Google (spec 09) — "logowanie bez zarzadzania kolejnym haslem".
@@ -13,6 +15,12 @@ import { audit } from "@/server/services/audit";
  * mechanizm nie istnieje, zamiast wysypywac sie przy probie uzycia.
  */
 export const googleEnabled = !!process.env.AUTH_GOOGLE_ID && !!process.env.AUTH_GOOGLE_SECRET;
+
+/**
+ * Logowanie linkiem z maila dziala tylko tam, gdzie dziala poczta — bez niej
+ * przycisk na ekranie logowania obiecywalby maila, ktory nigdy nie przyjdzie.
+ */
+export const magicLinkEnabled = emailConfigured();
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
@@ -113,6 +121,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           }),
         ]
       : []),
+    /**
+     * Logowanie linkiem z maila. Token przychodzi z formularza na stronie
+     * /login/link (POST), nie z samego otwarcia linku — skanery poczty otwieraja
+     * linki przed czlowiekiem i zuzylyby jednorazowy token.
+     */
+    Credentials({
+      id: "magic-link",
+      name: "Link z e-maila",
+      credentials: { token: {} },
+      async authorize(credentials) {
+        const user = await consumeAuthToken(String(credentials?.token ?? ""), "MAGIC_LINK");
+        if (!user) return null;
+
+        await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
+        await audit(user.id, "LOGIN_MAGIC_LINK", "user", user.id);
+        return { id: user.id, email: user.email, name: user.fullName, role: user.role };
+      },
+    }),
     Credentials({
       credentials: { email: {}, password: {} },
       async authorize(credentials, request) {

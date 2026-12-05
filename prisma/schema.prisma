@@ -73,6 +73,7 @@ model User {
   taskCollaborations TaskCollaborator[]
   kpiEntries         KpiEntry[]
   krCheckIns         KeyResultCheckIn[]
+  authTokens         AuthToken[]
 
   @@index([role, isActive])
   @@map("uzytkownicy")
@@ -111,6 +112,26 @@ model GoogleCalendarLink {
   updatedAt DateTime @updatedAt
 
   @@map("integracje_google_kalendarz")
+}
+
+/// Jednorazowe linki z maila: logowanie bez hasla (magic link) i ustawienie nowego hasla.
+/// W bazie lezy wylacznie skrot SHA-256 tokenu — sam token istnieje tylko w linku,
+/// wiec wyciek bazy nie daje gotowych linkow do logowania.
+model AuthToken {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// MAGIC_LINK | PASSWORD_RESET — patrz src/server/services/authTokens.ts
+  purpose     String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  /// Kto wystawil link: null — sam uzytkownik (magic link), id administratora przy hasle
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, purpose, createdAt])
+  @@map("tokeny_logowania")
 }
 
 /// Blokada logowania — limit prob w oknie czasowym per para (IP, e-mail). Spec 10.

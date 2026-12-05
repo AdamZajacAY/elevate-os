@@ -16,7 +16,8 @@ export type EmailMessage = {
 
 export type SendResult = { sent: boolean; reason?: string };
 
-function isConfigured(): boolean {
+/** Czy wysylka dziala na tym wdrozeniu — od tego zalezy m.in. logowanie linkiem z maila. */
+export function emailConfigured(): boolean {
   return !!process.env.RESEND_API_KEY && !!process.env.EMAIL_FROM;
 }
 
@@ -26,7 +27,7 @@ function isConfigured(): boolean {
  * użytkownik zobaczy po zalogowaniu.
  */
 export async function sendEmail(message: EmailMessage): Promise<SendResult> {
-  if (!isConfigured()) {
+  if (!emailConfigured()) {
     console.info(`[email] pominięto wysyłkę do ${message.to} — brak konfiguracji dostawcy`);
     return { sent: false, reason: "not-configured" };
   }
@@ -79,4 +80,54 @@ export function buildDigest(params: {
     "— ELEVATE OS, AdviseYou",
   ];
   return lines.join("\n");
+}
+
+function firstName(fullName: string): string {
+  return fullName.split(" ")[0] || fullName;
+}
+
+/** Link do logowania bez hasla. Bez danych z systemu — tylko link i czas waznosci. */
+export function buildMagicLinkEmail(params: {
+  fullName: string;
+  link: string;
+  minutes: number;
+}): Pick<EmailMessage, "subject" | "text"> {
+  return {
+    subject: "Link do logowania — ELEVATE OS",
+    text: [
+      `Cześć ${firstName(params.fullName)},`,
+      "",
+      "ktoś (mamy nadzieję, że Ty) poprosił o link do logowania w ELEVATE OS:",
+      "",
+      params.link,
+      "",
+      `Link działa ${params.minutes} minut i tylko raz. Jeśli to nie Ty, zignoruj tę wiadomość —`,
+      "bez kliknięcia nikt się nie zaloguje.",
+      "",
+      "— ELEVATE OS, AdviseYou",
+    ].join("\n"),
+  };
+}
+
+/** Link do ustawienia nowego hasla, wystawiony przez administratora. */
+export function buildPasswordResetEmail(params: {
+  fullName: string;
+  link: string;
+  hours: number;
+}): Pick<EmailMessage, "subject" | "text"> {
+  return {
+    subject: "Ustaw nowe hasło — ELEVATE OS",
+    text: [
+      `Cześć ${firstName(params.fullName)},`,
+      "",
+      "administrator ELEVATE OS wysłał Ci link do ustawienia nowego hasła:",
+      "",
+      params.link,
+      "",
+      `Link działa ${params.hours} godzin i tylko raz. Dotychczasowe hasło działa, dopóki nie ustawisz nowego.`,
+      "Jeśli nie spodziewasz się tej wiadomości, daj znać administratorowi.",
+      "",
+      "— ELEVATE OS, AdviseYou",
+    ].join("\n"),
+  };
 }
