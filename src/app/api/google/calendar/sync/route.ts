@@ -2,6 +2,7 @@ import { withAuth, ok, fail } from "@/server/api";
 import { syncToGoogleCalendar, recordSyncError } from "@/server/services/googleCalendar";
 import { googleCalendarConfigured } from "@/server/services/googleOAuth";
 import { audit } from "@/server/services/audit";
+import { topUpRecurringTasks } from "@/server/services/taskSeries";
 
 /** Synchronizacja na żądanie — użytkownik synchronizuje wyłącznie własny kalendarz. */
 export const POST = withAuth("dashboard", async (user) => {
@@ -10,6 +11,7 @@ export const POST = withAuth("dashboard", async (user) => {
   }
 
   try {
+    await topUpRecurringTasks();
     const result = await syncToGoogleCalendar(user.id, user.role);
     await audit(user.id, "SYNC", "googleCalendar", user.id, result);
     return ok(result);

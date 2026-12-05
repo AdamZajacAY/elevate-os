@@ -14,9 +14,9 @@ import {
   labelOf,
 } from "@/lib/domain";
 import { formatHours } from "@/lib/format";
-import { CRM_FILTER, isOverdue } from "@/lib/tasks";
+import { CRM_FILTER, isOverdue, laterOccurrences } from "@/lib/tasks";
 import { OverdueBadge, OVERDUE_CARD } from "@/components/tasks/Overdue";
-import { TaskKindTag } from "@/components/tasks/TaskKind";
+import { RecurringTag, TaskKindTag } from "@/components/tasks/TaskKind";
 import { WhenLines } from "@/components/tasks/When";
 import { NewTaskDialog } from "@/components/NewTaskDialog";
 
@@ -45,7 +45,11 @@ export type TaskRow = {
   opportunityTitle: string | null;
   collaboratorIds: string[];
   collaboratorNames: string[];
+  /** Wystapienie serii — id serii i opis reguly ("co tydzień w pn"). */
+  seriesId: string | null;
+  seriesLabel: string | null;
 };
+
 
 type View = "kanban" | "lista" | "moje";
 
@@ -103,8 +107,9 @@ export function TasksView({
   useEffect(() => setRows(tasks), [tasks]);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [allOccurrences, setAllOccurrences] = useState(false);
 
-  const visible = useMemo(() => {
+  const { visible, hiddenOccurrences } = useMemo(() => {
     let out = rows;
     if (projectId === CRM_FILTER) out = out.filter((t) => t.projectId === null);
     else if (projectId) out = out.filter((t) => t.projectId === projectId);
@@ -115,8 +120,10 @@ export function TasksView({
         (t) => t.assigneeId === currentUserId || t.collaboratorIds.includes(currentUserId),
       );
     }
-    return out;
-  }, [rows, projectId, kind, view, currentUserId]);
+    if (allOccurrences) return { visible: out, hiddenOccurrences: 0 };
+    const { hidden } = laterOccurrences(out);
+    return { visible: out.filter((t) => !hidden.has(t.id)), hiddenOccurrences: hidden.size };
+  }, [rows, projectId, kind, view, currentUserId, allOccurrences]);
   const overdueCount = visible.filter((t) => isOverdue(t.dueDate, t.status)).length;
 
   /**
@@ -237,6 +244,18 @@ export function TasksView({
             </option>
           ))}
         </select>
+
+        {(hiddenOccurrences > 0 || allOccurrences) && (
+          <button
+            type="button"
+            onClick={() => setAllOccurrences((v) => !v)}
+            className="px-1.5 py-1.5 text-[12.5px] font-semibold text-accent hover:underline"
+          >
+            {allOccurrences
+              ? "↻ Pokaż tylko najbliższe wystąpienia serii"
+              : `↻ Pokaż dalsze wystąpienia serii (${hiddenOccurrences})`}
+          </button>
+        )}
       </div>
 
       {error && (
@@ -419,9 +438,10 @@ function TaskCard({
       >
         {task.title}
       </Link>
-      {(task.kind !== "TASK" || overdue) && (
+      {(task.kind !== "TASK" || overdue || task.seriesLabel) && (
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           <TaskKindTag kind={task.kind} />
+          <RecurringTag label={task.seriesLabel} />
           {overdue && <OverdueBadge dueDate={task.dueDate} />}
         </div>
       )}
@@ -496,9 +516,10 @@ function TaskList({
                   </Link>
                   {/* Etykiety przy tytule, nie w kolumnie terminu — ta bywa poza ekranem
                       przy przewijanej tabeli, a stan ma byc widoczny od razu. */}
-                  {(task.kind !== "TASK" || overdue) && (
+                  {(task.kind !== "TASK" || overdue || task.seriesLabel) && (
                     <span className="mt-1 flex flex-wrap gap-1.5">
                       <TaskKindTag kind={task.kind} />
+                      <RecurringTag label={task.seriesLabel} />
                       {overdue && <OverdueBadge dueDate={task.dueDate} />}
                     </span>
                   )}

@@ -1,13 +1,18 @@
+import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser } from "@/server/session";
 import { Sidebar } from "@/components/Sidebar";
 import { ThemeScript } from "@/components/ThemeScript";
+import { topUpRecurringTasks } from "@/server/services/taskSeries";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const unreadCount = await prisma.notification.count({
     where: { userId: user.id, readAt: null },
   });
+  // Kolejne wystapienia zadan cyklicznych — po odpowiedzi, zeby nie spowalniac strony.
+  // Plan darmowy nie ma crona, wiec zwykly ruch w aplikacji jest tu harmonogramem.
+  after(() => topUpRecurringTasks().catch((err) => console.error("[serie] uzupelnienie nieudane", err)));
 
   return (
     // Menu przyklejone do lewej krawedzi ekranu, tresc wysrodkowana w reszcie —

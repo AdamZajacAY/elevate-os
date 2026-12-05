@@ -19,6 +19,12 @@ import {
   timingToPayload,
   type ContactOption,
 } from "@/components/tasks/TaskTimingFields";
+import {
+  NO_RECURRENCE,
+  RecurrenceFields,
+  anchorDayOf,
+  recurrenceToPayload,
+} from "@/components/tasks/RecurrenceFields";
 
 /** Klient (i jego otwarte szanse), przy ktorym zaklada sie zadanie. */
 export type CrmTaskContext = {
@@ -78,7 +84,9 @@ export function CrmTaskDialog({
   const [location, setLocation] = useState("");
   const [contactId, setContactId] = useState("");
   const [alreadyHappened, setAlreadyHappened] = useState(false);
+  const [recurrence, setRecurrence] = useState(NO_RECURRENCE);
   const scheduled = isScheduledKind(kind);
+  const anchor = anchorDayOf(kind, timing);
 
   // Kontakty: z karty klienta przychodza gotowe, z pipeline dociagamy je dopiero
   // przy spotkaniu albo callu — zwykle zadanie ich nie potrzebuje.
@@ -160,11 +168,18 @@ export function CrmTaskDialog({
       setPending(false);
       return;
     }
+    const repeat = recurrenceToPayload(recurrence, anchor);
+    if ("error" in repeat) {
+      setError(repeat.error);
+      setPending(false);
+      return;
+    }
 
     const res = await fetch("/api/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        ...repeat,
         clientId: context.clientId,
         opportunityId: opportunityId || null,
         kind,
@@ -227,6 +242,8 @@ export function CrmTaskDialog({
         </label>
 
         <TaskTimingFields kind={kind} value={timing} onChange={setTiming} />
+
+        <RecurrenceFields value={recurrence} onChange={setRecurrence} anchor={anchor} />
 
         {scheduled && (
           <MeetingDetailsFields

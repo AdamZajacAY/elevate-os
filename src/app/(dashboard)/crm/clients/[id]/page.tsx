@@ -20,6 +20,7 @@ import {
   labelOf,
 } from "@/lib/domain";
 import { formatMoney, formatDate } from "@/lib/format";
+import { describeRecurrence, ruleFromRow } from "@/lib/recurrence";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +60,17 @@ export default async function ClientDetailPage({
           opportunity: { select: { title: true } },
           assignee: { select: { fullName: true } },
           collaborators: { select: { user: { select: { fullName: true } } } },
+          seriesId: true,
+          series: {
+            select: {
+              frequency: true,
+              interval: true,
+              weekdays: true,
+              until: true,
+              count: true,
+              anchorDate: true,
+            },
+          },
         },
         orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
       },
@@ -259,6 +271,10 @@ export default async function ClientDetailPage({
           collaboratorNames: t.collaborators.map((c) => c.user.fullName),
           opportunityId: t.opportunityId,
           opportunityTitle: t.opportunity?.title ?? null,
+          seriesId: t.seriesId,
+          seriesLabel: t.series
+            ? describeRecurrence(ruleFromRow(t.series), t.series.anchorDate.toISOString().slice(0, 10))
+            : null,
         }))}
         context={{
           clientId: client.id,

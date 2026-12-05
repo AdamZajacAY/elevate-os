@@ -2,6 +2,7 @@ import type { Role } from "@/lib/domain";
 import { buildCalendar } from "@/server/services/calendar";
 import { userByCalendarToken } from "@/server/services/calendarToken";
 import { getCurrentUser } from "@/server/session";
+import { topUpRecurringTasks } from "@/server/services/taskSeries";
 
 /**
  * Feed iCal (spec 09). Ta trasa jest wyłączona z middleware, bo aplikacja
@@ -19,6 +20,9 @@ export async function GET(req: Request) {
     return new Response("Nieprawidłowy token subskrypcji", { status: 401 });
   }
 
+  // Kalendarz odpytuje feed sam, takze gdy nikt nie otwiera aplikacji — dobra chwila
+  // na dogenerowanie kolejnych wystapien serii.
+  await topUpRecurringTasks();
   const ics = await buildCalendar(owner.id, owner.role as Role);
 
   return new Response(ics, {

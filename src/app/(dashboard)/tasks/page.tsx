@@ -4,6 +4,7 @@ import { canRead, projectScopeWhere, taskScopeWhere } from "@/lib/rbac";
 import { TasksView } from "@/components/TasksView";
 import { CRM_FILTER } from "@/lib/tasks";
 import { TASK_KINDS } from "@/lib/domain";
+import { describeRecurrence, ruleFromRow } from "@/lib/recurrence";
 
 export const metadata = { title: "Zadania — ELEVATE OS" };
 export const dynamic = "force-dynamic";
@@ -47,6 +48,18 @@ export default async function TasksPage({
         assignee: { select: { id: true, fullName: true } },
         expert: { select: { id: true, fullName: true } },
         collaborators: { select: { userId: true, user: { select: { fullName: true } } } },
+        seriesId: true,
+        series: {
+          select: {
+            frequency: true,
+            interval: true,
+            weekdays: true,
+            until: true,
+            count: true,
+            anchorDate: true,
+            endedAt: true,
+          },
+        },
       },
       orderBy: [{ position: "asc" }, { dueDate: "asc" }],
       take: 500,
@@ -90,6 +103,10 @@ export default async function TasksPage({
         opportunityTitle: t.opportunity?.title ?? null,
         collaboratorIds: t.collaborators.map((c) => c.userId),
         collaboratorNames: t.collaborators.map((c) => c.user.fullName),
+        seriesId: t.seriesId,
+        seriesLabel: t.series
+          ? describeRecurrence(ruleFromRow(t.series), t.series.anchorDate.toISOString().slice(0, 10))
+          : null,
       }))}
       projects={projects}
       assignees={assignees}

@@ -28,6 +28,7 @@ import {
   CHECKIN_CONFIDENCE,
 } from "@/lib/domain";
 import { METRIC_KEYS, MANUAL_METRIC } from "@/lib/kpi";
+import { MAX_COUNT, MAX_INTERVAL, RECURRENCE_FREQUENCIES } from "@/lib/recurrence";
 
 /**
  * Walidacja wejscia API.
@@ -203,6 +204,48 @@ const taskFields = {
   contactId: optionalRef,
 };
 
+/** Dzien "RRRR-MM-DD", ktory naprawde istnieje (bez 30 lutego). */
+const ymdDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Data w formacie RRRR-MM-DD")
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00.000Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v && isSaneDate(d);
+  }, "Nieprawidlowa data");
+
+/**
+ * Regula powtarzania. Dni tygodnia maja sens tylko przy WEEKLY — przy innych
+ * czestotliwosciach sa zdejmowane. Koniec: data albo liczba wystapien, nie oba.
+ */
+export const recurrenceSchema = z
+  .object({
+    frequency: z.enum(RECURRENCE_FREQUENCIES),
+    interval: z.number().int().min(1).max(MAX_INTERVAL).default(1),
+    weekdays: z.array(z.number().int().min(1).max(7)).max(7).nullable().optional(),
+    until: ymdDate.nullable().optional(),
+    count: z
+      .number()
+      .int()
+      .min(2, "Seria ma co najmniej 2 wystapienia")
+      .max(MAX_COUNT, `Najwyzej ${MAX_COUNT} wystapien`)
+      .nullable()
+      .optional(),
+  })
+  .refine((r) => !(r.until && r.count), {
+    message: "Koniec serii: data albo liczba wystapien, nie oba naraz",
+    path: ["count"],
+  })
+  .transform((r) => ({
+    frequency: r.frequency,
+    interval: r.interval,
+    weekdays:
+      r.frequency === "WEEKLY" && r.weekdays?.length
+        ? [...new Set(r.weekdays)].sort((a, b) => a - b)
+        : null,
+    until: r.until ?? null,
+    count: r.count ?? null,
+  }));
+
 /**
  * Zadanie nalezy do projektu ALBO do klienta z CRM (opcjonalnie do jego szansy).
  * Przy szansie wystarczy `opportunityId` — klienta trasa bierze z szansy.
@@ -215,6 +258,8 @@ export const taskCreateSchema = z
     clientId: optionalRef,
     opportunityId: optionalRef,
     collaboratorIds: z.array(z.string().min(1)).max(20).optional(),
+    /** Powtarzanie — pierwsze wystapienie to samo zakladane zadanie, wymaga terminu. */
+    recurrence: recurrenceSchema.nullable().optional(),
     status: taskFields.status.default("TODO"),
     priority: taskFields.priority.default("MEDIUM"),
     kind: taskFields.kind.default("TASK"),

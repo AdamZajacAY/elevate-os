@@ -10,15 +10,70 @@ import {
   recordClientContact,
   resolveTiming,
 } from "@/server/services/tasks";
+import { endSeriesAfter, followingOccurrences, retimeOccurrence } from "@/server/services/taskSeries";
+import { queueGooglePush } from "@/server/services/googleCalendar";
+import { isScheduledKind } from "@/lib/tasks";
 import { audit } from "@/server/services/audit";
 
 type Ctx = { params: Promise<{ id: string }> };
 
+/**
+ * Zakres zmiany wystapienia serii: `?scope=following` = to i kolejne niezamkniete
+ * wystapienia. Bez parametru — tylko to (wtedy wystapienie staje sie wyjatkiem).
+ */
+function scopeOf(req: Request): "one" | "following" {
+  return new URL(req.url).searchParams.get("scope") === "following" ? "following" : "one";
+}
+
+/** Pola, ktore "to i kolejne" przenosi na pozniejsze wystapienia. Termin idzie osobno — przez godzine. */
+const PROPAGATED_KEYS = [
+  "title",
+  "description",
+  "priority",
+  "assigneeId",
+  "expertId",
+  "stageId",
+  "estimatedHours",
+  "kind",
+  "hasTime",
+  "location",
+  "contactId",
+] as const;
+
+/** Czy zapis cos zmienia — formularz wysyla wszystkie pola, takze nietkniete. */
+function differs(next: unknown, prev: unknown): boolean {
+  if (next instanceof Date || prev instanceof Date) {
+    return (next instanceof Date ? next.getTime() : null) !== (prev instanceof Date ? prev.getTime() : null);
+  }
+  return (next ?? null) !== (prev ?? null);
+}
+
+function peopleOf(task: { assigneeId: string | null; collaborators: { userId: string }[] }): string[] {
+  return [task.assigneeId, ...task.collaborators.map((c) => c.userId)].filter(
+    (id): id is string => !!id,
+  );
+}
+
 export const PATCH = withAuth<Ctx>("tasks", async (user, req, ctx) => {
   const { id } = await ctx.params;
+  const scope = scopeOf(req);
   const task = await prisma.task.findUnique({
     where: { id },
-    select: { ...TASK_ACCESS_SELECT, status: true, startAt: true, dueDate: true, hasTime: true },
+    select: {
+      ...TASK_ACCESS_SELECT,
+      status: true,
+      startAt: true,
+      dueDate: true,
+      hasTime: true,
+      seriesId: true,
+      description: true,
+      priority: true,
+      expertId: true,
+      stageId: true,
+      estimatedHours: true,
+      location: true,
+      contactId: true,
+    },
   });
   // Cudze zadanie ma wygladac jak nieistniejace — 403 zdradzaloby, ze id jest prawdziwe.
   if (!task || !(await canViewTask(user.id, user.role, id))) {
@@ -30,6 +85,13 @@ export const PATCH = withAuth<Ctx>("tasks", async (user, req, ctx) => {
 
   const data = await parseBody(req, taskUpdateSchema);
   const crm = task.projectId === null;
+
+  if (scope === "following" && !task.seriesId) {
+    return fail(422, "To zadanie się nie powtarza");
+  }
+  if (task.seriesId && data.dueDate === null) {
+    return fail(422, "Wystąpienie serii musi mieć termin — od niego liczą się kolejne");
+  }
 
   if (crm && (data.expertId || data.stageId)) {
     return fail(422, "Zadanie sprzedażowe nie ma etapu projektu ani eksperta zewnętrznego");
@@ -81,13 +143,61 @@ export const PATCH = withAuth<Ctx>("tasks", async (user, req, ctx) => {
     data.status === "DONE" ? task.completedAt ?? new Date() : data.status ? null : task.completedAt;
   const completing = data.status === "DONE" && task.status !== "DONE";
 
-  const updated = await prisma.$transaction(async (tx) => {
-    // Nowy wykonawca przestaje byc wspolpracownikiem — jedna osoba, jedna rola.
-    if (reassigning && data.assigneeId) {
-      await tx.taskCollaborator.deleteMany({ where: { taskId: id, userId: data.assigneeId } });
-    }
-    return tx.task.update({ where: { id }, data: { ...data, ...(timing ?? {}), completedAt } });
+  // Wystapienie serii zmienione "tylko to" staje sie wyjatkiem — generator nie bierze
+  // go za wzor kolejnych. Sama zmiana statusu (odhaczenie) wyjatku nie robi, podobnie
+  // zapis formularza bez zmian. Porownanie z zapisanym stanem, bo formularz wysyla wszystko.
+  const stored = task as unknown as Record<string, unknown>;
+  const changesTemplate = Object.entries({ ...data, ...(timing ?? {}) }).some(
+    ([key, value]) => key !== "status" && value !== undefined && differs(value, stored[key]),
+  );
+  const seriesException = task.seriesId
+    ? scope === "following"
+      ? { seriesException: false }
+      : changesTemplate
+        ? { seriesException: true }
+        : {}
+    : {};
+
+  // "To i kolejne": pozniejsze niezamkniete wystapienia, do ktorych ta osoba ma prawo zapisu.
+  const following =
+    scope === "following" ? await followingOccurrences({ id, seriesId: task.seriesId, dueDate: task.dueDate }) : [];
+  const shared: Record<string, unknown> = {};
+  for (const key of PROPAGATED_KEYS) if (data[key] !== undefined) shared[key] = data[key];
+  let skipped = 0;
+  const applicable = following.filter((occ) => {
+    const p = taskPermissions(user.id, user.role, occ);
+    const ok = p.canWrite && (!reassigning || occ.assigneeId === data.assigneeId || p.canReassign);
+    if (!ok) skipped += 1;
+    return ok;
   });
+
+  const updated = await prisma.$transaction(
+    async (tx) => {
+      // Nowy wykonawca przestaje byc wspolpracownikiem — jedna osoba, jedna rola.
+      if (reassigning && data.assigneeId) {
+        await tx.taskCollaborator.deleteMany({
+          where: { taskId: { in: [id, ...applicable.map((o) => o.id)] }, userId: data.assigneeId },
+        });
+      }
+      const saved = await tx.task.update({
+        where: { id },
+        data: { ...data, ...(timing ?? {}), completedAt, ...seriesException },
+      });
+      for (const occ of applicable) {
+        // Dzien kolejnego wystapienia zostaje wg reguly; godzina i dlugosc ida za tym wystapieniem.
+        const retimed =
+          timing && saved.dueDate
+            ? retimeOccurrence(occ, { startAt: saved.startAt, dueDate: saved.dueDate, hasTime: saved.hasTime })
+            : {};
+        await tx.task.update({
+          where: { id: occ.id },
+          data: { ...shared, ...retimed, seriesException: false },
+        });
+      }
+      return saved;
+    },
+    { timeout: 20_000 },
+  );
 
   if (task.projectId) await refreshRag(task.projectId);
   if (completing) {
@@ -101,13 +211,26 @@ export const PATCH = withAuth<Ctx>("tasks", async (user, req, ctx) => {
   if (reassigning) {
     await notifyTaskPeople({ task, actorId: user.id, assigneeId: data.assigneeId });
   }
-  await audit(user.id, "UPDATE", "task", id, data);
-  return ok(updated);
+  if (isScheduledKind(task.kind) || isScheduledKind(updated.kind)) {
+    queueGooglePush(
+      [id, ...applicable.map((o) => o.id)],
+      [...peopleOf(task), ...applicable.flatMap(peopleOf)],
+    );
+  }
+  await audit(user.id, "UPDATE", "task", id, {
+    ...data,
+    ...(scope === "following" ? { scope, following: applicable.length, skipped } : {}),
+  });
+  return ok({ ...updated, appliedToFollowing: applicable.length, skippedFollowing: skipped });
 });
 
-export const DELETE = withAuth<Ctx>("tasks", async (user, _req, ctx) => {
+export const DELETE = withAuth<Ctx>("tasks", async (user, req, ctx) => {
   const { id } = await ctx.params;
-  const task = await prisma.task.findUnique({ where: { id }, select: TASK_ACCESS_SELECT });
+  const scope = scopeOf(req);
+  const task = await prisma.task.findUnique({
+    where: { id },
+    select: { ...TASK_ACCESS_SELECT, seriesId: true, dueDate: true },
+  });
   if (!task || !(await canViewTask(user.id, user.role, id))) {
     return fail(404, "Zadanie nie istnieje");
   }
@@ -120,8 +243,22 @@ export const DELETE = withAuth<Ctx>("tasks", async (user, _req, ctx) => {
     );
   }
 
+  if (scope === "following") {
+    if (!task.seriesId) return fail(422, "To zadanie się nie powtarza");
+    // To i kolejne: wystapienia znikaja, seria sie konczy — nic nowego juz nie powstanie.
+    const { deletedIds, people } = await endSeriesAfter(
+      { id, seriesId: task.seriesId, dueDate: task.dueDate },
+      { includeSelf: true },
+    );
+    if (task.projectId) await refreshRag(task.projectId);
+    if (isScheduledKind(task.kind)) queueGooglePush(deletedIds, people);
+    await audit(user.id, "DELETE", "task", id, { scope, deleted: deletedIds.length, seriesId: task.seriesId });
+    return ok({ deleted: true, count: deletedIds.length });
+  }
+
   await prisma.task.delete({ where: { id } });
   if (task.projectId) await refreshRag(task.projectId);
+  if (isScheduledKind(task.kind)) queueGooglePush([id], peopleOf(task));
   await audit(user.id, "DELETE", "task", id);
-  return ok({ deleted: true });
+  return ok({ deleted: true, count: 1 });
 });

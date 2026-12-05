@@ -26,9 +26,12 @@ export function TaskCollaborators({
   currentUserId,
   canManage,
   meeting = false,
+  recurring = false,
 }: {
   /** Spotkanie / call: ci sami ludzie nazywaja sie uczestnikami. */
   meeting?: boolean;
+  /** Wystapienie trwajacej serii — zmiana moze objac tez kolejne wystapienia. */
+  recurring?: boolean;
   taskId: string;
   assigneeId: string | null;
   collaborators: { id: string; fullName: string }[];
@@ -40,6 +43,9 @@ export function TaskCollaborators({
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Przy serii domyslnie "tez w kolejnych" — nowa osoba na cotygodniowym callu to typowy przypadek.
+  const [following, setFollowing] = useState(true);
+  const scope = recurring && following ? "?scope=following" : "";
 
   const candidates = users.filter(
     (u) => u.id !== assigneeId && !collaborators.some((c) => c.id === u.id),
@@ -48,7 +54,7 @@ export function TaskCollaborators({
   async function add(userId: string) {
     setPending(true);
     setError(null);
-    const res = await fetch(`/api/tasks/${taskId}/collaborators`, {
+    const res = await fetch(`/api/tasks/${taskId}/collaborators${scope}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userId }),
@@ -64,7 +70,9 @@ export function TaskCollaborators({
   async function remove(userId: string) {
     setPending(true);
     setError(null);
-    const res = await fetch(`/api/tasks/${taskId}/collaborators/${userId}`, { method: "DELETE" });
+    const res = await fetch(`/api/tasks/${taskId}/collaborators/${userId}${scope}`, {
+      method: "DELETE",
+    });
     setPending(false);
     if (!res.ok) {
       setError(await readError(res, "Nie udało się odpiąć współpracownika."));
@@ -143,6 +151,18 @@ export function TaskCollaborators({
               Współpracowników dodaje wykonawca, autor zadania albo Administrator.
             </p>
           )
+        )}
+
+        {recurring && (canManage || collaborators.some((c) => c.id === currentUserId)) && (
+          <label className="flex cursor-pointer items-center gap-2 text-[12px] text-ink-soft">
+            <input
+              type="checkbox"
+              checked={following}
+              onChange={(e) => setFollowing(e.target.checked)}
+              className="h-3.5 w-3.5 accent-[var(--accent)]"
+            />
+            Zmiany także w kolejnych wystąpieniach
+          </label>
         )}
 
         {error && (

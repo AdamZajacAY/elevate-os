@@ -1,9 +1,14 @@
 import { createHash } from "node:crypto";
+import { after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import type { Role } from "@/lib/domain";
 import { projectScopeWhere } from "@/lib/rbac";
-import { getValidAccessToken } from "@/server/services/googleOAuth";
-import { collectScheduledTasks } from "@/server/services/calendar";
+import { getValidAccessToken, googleCalendarConfigured } from "@/server/services/googleOAuth";
+import {
+  collectScheduledTasks,
+  SCHEDULED_HISTORY_DAYS,
+  type ScheduledTaskEvent,
+} from "@/server/services/calendar";
 
 /**
  * Synchronizacja z Google Calendar (spec 09) — jednokierunkowa: ELEVATE OS
@@ -13,14 +18,24 @@ import { collectScheduledTasks } from "@/server/services/calendar";
  * Wydarzenia lądują w **osobnym kalendarzu** „ELEVATE OS", zakładanym w koncie
  * użytkownika — nie mieszamy terminów projektowych z jego kalendarzem prywatnym,
  * a odłączenie integracji da się zrobić jednym usunięciem kalendarza po stronie Google.
+ *
+ * Dwie drogi:
+ *  - pełna synchronizacja (przycisk, harmonogram) — wypycha wszystko i usuwa
+ *    z kalendarza wydarzenia, których w ELEVATE już nie ma;
+ *  - wypchnięcie zmiany — po zapisie, przesunięciu albo usunięciu spotkania / callu
+ *    poprawia tylko jego wydarzenie, u osób, które już raz zsynchronizowały kalendarz.
  */
 
 const API = "https://www.googleapis.com/calendar/v3";
 const CALENDAR_NAME = "ELEVATE OS";
 
+/** Znacznik w wydarzeniu: „to nasze" — sprzątanie nie dotyka niczego innego. */
+const OWN_EVENT_PROPERTY = "elevateOs";
+
 export type SyncResult = {
   created: number;
   updated: number;
+  removed: number;
   total: number;
   calendarId: string;
 };
@@ -154,19 +169,22 @@ async function collectEvents(userId: string, role: Role): Promise<PlannedEvent[]
   }
 
   // Spotkania i calle z CRM i projektow — z prawdziwymi godzinami od-do.
-  for (const event of scheduled) {
-    events.push({
-      id: eventId("task", event.id),
-      summary: event.summary,
-      description: event.description,
-      date: event.start,
-      end: event.end,
-      location: event.location,
-      allDay: event.allDay,
-    });
-  }
+  for (const event of scheduled) events.push(scheduledToPlanned(event));
 
   return events;
+}
+
+/** Spotkanie albo call w postaci wydarzenia do wypchnięcia. */
+function scheduledToPlanned(event: ScheduledTaskEvent): PlannedEvent {
+  return {
+    id: eventId("task", event.id),
+    summary: event.summary,
+    description: event.description,
+    date: event.start,
+    end: event.end,
+    location: event.location,
+    allDay: event.allDay,
+  };
 }
 
 function toGoogleEvent(event: PlannedEvent) {
@@ -188,19 +206,84 @@ function toGoogleEvent(event: PlannedEvent) {
 
   return {
     id: event.id,
+    // Wydarzenie usuniete wczesniej (np. przy odwolaniu spotkania) wraca przy ponownym zapisie.
+    status: "confirmed",
     summary: event.summary,
     description: event.description,
     ...(event.location ? { location: event.location } : {}),
     source: { title: "ELEVATE OS", url: process.env.AUTH_URL ?? "http://localhost:3002" },
+    extendedProperties: { private: { [OWN_EVENT_PROPERTY]: "1" } },
     ...timing,
   };
 }
 
+function eventsPath(calendarId: string): string {
+  return `/calendars/${encodeURIComponent(calendarId)}/events`;
+}
+
 /**
- * Wypycha wydarzenia do kalendarza użytkownika.
- * Najpierw próbuje wstawić (`insert`); konflikt `409` znaczy, że wydarzenie już
- * istnieje — wtedy je aktualizuje. Dzięki deterministycznym id ponowna
- * synchronizacja nigdy nie duplikuje wpisów.
+ * Wstawia wydarzenie albo je aktualizuje. Najpierw `insert`; konflikt `409`
+ * znaczy, że wydarzenie o tym id już istnieje — wtedy `PUT`. Dzięki
+ * deterministycznym id ponowna synchronizacja nigdy nie duplikuje wpisów.
+ */
+async function upsertEvent(
+  accessToken: string,
+  calendarId: string,
+  event: PlannedEvent,
+): Promise<"created" | "updated"> {
+  const body = JSON.stringify(toGoogleEvent(event));
+  const insert = await googleFetch(accessToken, eventsPath(calendarId), { method: "POST", body });
+  if (insert.ok) return "created";
+
+  if (insert.status === 409) {
+    const update = await googleFetch(accessToken, `${eventsPath(calendarId)}/${event.id}`, {
+      method: "PUT",
+      body,
+    });
+    if (update.ok) return "updated";
+    throw new Error(
+      `Aktualizacja wydarzenia nieudana (${update.status}): ${(await update.text()).slice(0, 160)}`,
+    );
+  }
+
+  throw new Error(`Zapis wydarzenia nieudany (${insert.status}): ${(await insert.text()).slice(0, 160)}`);
+}
+
+/** Usuwa wydarzenie. Brak wydarzenia (404) albo już usunięte (410) to też sukces. */
+async function deleteEvent(accessToken: string, calendarId: string, id: string): Promise<boolean> {
+  const res = await googleFetch(accessToken, `${eventsPath(calendarId)}/${id}`, { method: "DELETE" });
+  if (res.ok || res.status === 404 || res.status === 410) return res.ok;
+  throw new Error(`Usunięcie wydarzenia nieudane (${res.status}): ${(await res.text()).slice(0, 160)}`);
+}
+
+/** Id naszych wydarzeń w kalendarzu, które kończą się po `timeMin`. */
+async function listOwnEventIds(accessToken: string, calendarId: string, timeMin: Date): Promise<string[]> {
+  const ids: string[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({
+      privateExtendedProperty: `${OWN_EVENT_PROPERTY}=1`,
+      timeMin: timeMin.toISOString(),
+      maxResults: "2500",
+      showDeleted: "false",
+    });
+    if (pageToken) params.set("pageToken", pageToken);
+    const res = await googleFetch(accessToken, `${eventsPath(calendarId)}?${params.toString()}`);
+    if (!res.ok) {
+      throw new Error(`Odczyt kalendarza nieudany (${res.status}): ${(await res.text()).slice(0, 160)}`);
+    }
+    const body = (await res.json()) as { items?: { id: string }[]; nextPageToken?: string };
+    ids.push(...(body.items ?? []).map((item) => item.id));
+    pageToken = body.nextPageToken;
+  } while (pageToken);
+  return ids;
+}
+
+/**
+ * Pełna synchronizacja kalendarza użytkownika: wypycha wszystkie wydarzenia,
+ * a potem usuwa nasze wydarzenia, których w ELEVATE już nie ma (usunięte
+ * spotkanie, odpięty uczestnik, skasowany kamień milowy). Sprzątanie obejmuje
+ * ten sam zakres czasu co feed — starszej historii nie ruszamy.
  */
 export async function syncToGoogleCalendar(userId: string, role: Role): Promise<SyncResult> {
   const accessToken = await getValidAccessToken(userId);
@@ -213,38 +296,17 @@ export async function syncToGoogleCalendar(userId: string, role: Role): Promise<
 
   let created = 0;
   let updated = 0;
-
   for (const event of events) {
-    const body = JSON.stringify(toGoogleEvent(event));
-    const insert = await googleFetch(
-      accessToken,
-      `/calendars/${encodeURIComponent(calendarId)}/events`,
-      { method: "POST", body },
-    );
+    if ((await upsertEvent(accessToken, calendarId, event)) === "created") created += 1;
+    else updated += 1;
+  }
 
-    if (insert.ok) {
-      created += 1;
-      continue;
-    }
-
-    if (insert.status === 409) {
-      const update = await googleFetch(
-        accessToken,
-        `/calendars/${encodeURIComponent(calendarId)}/events/${event.id}`,
-        { method: "PUT", body },
-      );
-      if (update.ok) {
-        updated += 1;
-        continue;
-      }
-      throw new Error(
-        `Aktualizacja wydarzenia nieudana (${update.status}): ${(await update.text()).slice(0, 160)}`,
-      );
-    }
-
-    throw new Error(
-      `Zapis wydarzenia nieudany (${insert.status}): ${(await insert.text()).slice(0, 160)}`,
-    );
+  const planned = new Set(events.map((e) => e.id));
+  const since = new Date(Date.now() - SCHEDULED_HISTORY_DAYS * 86_400_000);
+  let removed = 0;
+  for (const id of await listOwnEventIds(accessToken, calendarId, since)) {
+    if (planned.has(id)) continue;
+    if (await deleteEvent(accessToken, calendarId, id)) removed += 1;
   }
 
   await prisma.googleCalendarLink.update({
@@ -256,7 +318,72 @@ export async function syncToGoogleCalendar(userId: string, role: Role): Promise<
     },
   });
 
-  return { created, updated, total: events.length, calendarId };
+  return { created, updated, removed, total: events.length, calendarId };
+}
+
+/**
+ * Wypycha zmianę kilku zadań do kalendarzy osób, których dotyczą — bez pełnej
+ * synchronizacji. Dla każdego zadania: jeśli osoba nadal ma je w kalendarzu
+ * (spotkanie albo call, w którym bierze udział), wydarzenie jest zapisywane;
+ * jeśli nie (usunięte, zmienione w zwykłe zadanie, osoba odpięta) — usuwane.
+ *
+ * `alsoUserIds` to osoby sprzed zmiany: odpięty uczestnik albo wykonawca
+ * usuniętego zadania nie wynikają już z bazy, a ich wydarzenie trzeba skasować.
+ * Obsługiwane są konta, które choć raz zsynchronizowały kalendarz (mają go założonego).
+ */
+export async function pushTasksToGoogle(taskIds: string[], alsoUserIds: string[] = []): Promise<void> {
+  if (!googleCalendarConfigured() || taskIds.length === 0) return;
+
+  const tasks = await prisma.task.findMany({
+    where: { id: { in: taskIds } },
+    select: { assigneeId: true, collaborators: { select: { userId: true } } },
+  });
+  const userIds = new Set<string>(alsoUserIds);
+  for (const t of tasks) {
+    if (t.assigneeId) userIds.add(t.assigneeId);
+    for (const c of t.collaborators) userIds.add(c.userId);
+  }
+  if (userIds.size === 0) return;
+
+  const links = await prisma.googleCalendarLink.findMany({
+    where: { userId: { in: [...userIds] }, calendarId: { not: null }, user: { isActive: true } },
+    select: { userId: true, calendarId: true },
+  });
+
+  for (const link of links) {
+    try {
+      const accessToken = await getValidAccessToken(link.userId);
+      if (!accessToken) continue;
+      const visible = await collectScheduledTasks(link.userId, { taskIds });
+      const visibleIds = new Set(visible.map((e) => e.id));
+      for (const event of visible) {
+        await upsertEvent(accessToken, link.calendarId!, scheduledToPlanned(event));
+      }
+      for (const id of taskIds) {
+        if (!visibleIds.has(id)) await deleteEvent(accessToken, link.calendarId!, eventId("task", id));
+      }
+    } catch (err) {
+      // Awaria u jednej osoby nie zatrzymuje reszty; pelna synchronizacja i tak to wyrowna.
+      await recordSyncError(link.userId, err instanceof Error ? err.message : "Nieznany błąd synchronizacji");
+    }
+  }
+}
+
+/**
+ * Wypchnięcie zmiany po odpowiedzi — zapis zadania nie czeka na Google.
+ * Poza obsługą żądania (skrypt, test) po prostu startuje w tle.
+ */
+export function queueGooglePush(taskIds: string[], alsoUserIds: string[] = []): void {
+  if (!googleCalendarConfigured() || taskIds.length === 0) return;
+  const run = () =>
+    pushTasksToGoogle(taskIds, alsoUserIds).catch((err) => {
+      console.error("[google] wypchniecie zmiany nieudane", err);
+    });
+  try {
+    after(run);
+  } catch {
+    void run();
+  }
 }
 
 /** Zapisuje przyczynę nieudanej synchronizacji, żeby użytkownik ją zobaczył. */

@@ -15,6 +15,10 @@ import {
   resolveTiming,
 } from "@/server/services/tasks";
 import { audit } from "@/server/services/audit";
+import { extendSeries, recurrenceError, seriesCreateData } from "@/server/services/taskSeries";
+import { queueGooglePush } from "@/server/services/googleCalendar";
+import { occurrenceDay } from "@/lib/recurrence";
+import { isScheduledKind } from "@/lib/tasks";
 
 export const GET = withAuth("tasks", async (user, req) => {
   const url = new URL(req.url);
@@ -48,6 +52,7 @@ export const GET = withAuth("tasks", async (user, req) => {
       assignee: { select: { id: true, fullName: true } },
       expert: { select: { id: true, fullName: true } },
       collaborators: { select: { user: { select: { id: true, fullName: true } } } },
+      series: { select: { frequency: true, interval: true, weekdays: true, until: true, count: true } },
       _count: { select: { comments: true } },
     },
     orderBy: [{ dueDate: "asc" }, { position: "asc" }],
@@ -98,6 +103,16 @@ export const POST = withAuth("tasks", async (user, req) => {
   });
   if ("error" in timing) return fail(timing.status, timing.error);
 
+  // Powtarzanie liczy sie od dnia pierwszego wystapienia — bez terminu nie ma od czego.
+  let series: ReturnType<typeof seriesCreateData> | null = null;
+  if (data.recurrence) {
+    if (!timing.dueDate) return fail(422, "Powtarzanie wymaga terminu pierwszego wystąpienia");
+    const anchorDay = occurrenceDay({ dueDate: timing.dueDate, hasTime: data.hasTime });
+    const ruleError = recurrenceError(data.recurrence, anchorDay);
+    if (ruleError) return fail(422, ruleError);
+    series = seriesCreateData(data.recurrence, anchorDay);
+  }
+
   if (data.contactId) {
     const contactError = await checkTaskContact(data.contactId, context.clientId);
     if (contactError) return fail(contactError.status, contactError.error);
@@ -115,29 +130,37 @@ export const POST = withAuth("tasks", async (user, req) => {
   }
 
   const code = await nextCode("ZAD");
-  const task = await prisma.task.create({
-    data: {
-      code,
-      ...context,
-      createdById: user.id,
-      title: data.title,
-      description: data.description,
-      status: data.status,
-      priority: data.priority,
-      assigneeId,
-      expertId: data.expertId ?? null,
-      stageId: data.stageId ?? null,
-      estimatedHours: data.estimatedHours ?? null,
-      kind: data.kind,
-      hasTime: data.hasTime,
-      startAt: timing.startAt,
-      dueDate: timing.dueDate,
-      location: data.location ?? null,
-      contactId: data.contactId ?? null,
-      completedAt: data.status === "DONE" ? new Date() : null,
-      collaborators: { create: collaboratorIds.map((userId) => ({ userId })) },
-    },
+  const task = await prisma.$transaction(async (tx) => {
+    const seriesRow = series ? await tx.taskSeries.create({ data: series, select: { id: true } }) : null;
+    return tx.task.create({
+      data: {
+        seriesId: seriesRow?.id ?? null,
+        code,
+        ...context,
+        createdById: user.id,
+        title: data.title,
+        description: data.description,
+        status: data.status,
+        priority: data.priority,
+        assigneeId,
+        expertId: data.expertId ?? null,
+        stageId: data.stageId ?? null,
+        estimatedHours: data.estimatedHours ?? null,
+        kind: data.kind,
+        hasTime: data.hasTime,
+        startAt: timing.startAt,
+        dueDate: timing.dueDate,
+        location: data.location ?? null,
+        contactId: data.contactId ?? null,
+        completedAt: data.status === "DONE" ? new Date() : null,
+        collaborators: { create: collaboratorIds.map((userId) => ({ userId })) },
+      },
+    });
   });
+
+  // Kolejne wystapienia od razu, z wyprzedzeniem — pierwsze jest wlasnie zalozonym zadaniem.
+  const generated = task.seriesId ? await extendSeries(task.seriesId) : [];
+  if (isScheduledKind(task.kind)) queueGooglePush([task.id]);
 
   if (context.projectId) await refreshRag(context.projectId);
   // Zalogowany po fakcie call albo spotkanie ("juz sie odbylo") to kontakt z klientem.
@@ -154,6 +177,7 @@ export const POST = withAuth("tasks", async (user, req) => {
     code,
     kind: task.kind,
     ...(context.clientId ? { clientId: context.clientId, opportunityId: context.opportunityId } : {}),
+    ...(data.recurrence ? { recurrence: data.recurrence, seriesId: task.seriesId } : {}),
   });
-  return ok(task, 201);
+  return ok({ ...task, generatedOccurrences: generated.length }, 201);
 });

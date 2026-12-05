@@ -36,7 +36,16 @@ export type TaskFormValues = {
   hasTime: boolean;
   location: string | null;
   contactId: string | null;
+  /**
+   * Wystapienie serii: opis reguly ("co tydzień w pn") i czy seria jest w toku —
+   * generuje kolejne albo ma zaplanowane pozniejsze wystapienia.
+   */
+  series?: { label: string; open: boolean } | null;
 };
+
+type Scope = "one" | "following";
+
+const scopeQuery = (scope: Scope) => (scope === "following" ? "?scope=following" : "");
 
 /**
  * Edycja i usunięcie zadania. Do tej pory z interfejsu dało się zmienić
@@ -71,7 +80,11 @@ export function EditTaskButton({
   const [timing, setTiming] = useState(() => timingFromTask(task));
   const [location, setLocation] = useState(task.location ?? "");
   const [contactId, setContactId] = useState(task.contactId ?? "");
+  const [scope, setScope] = useState<Scope>("one");
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const scheduled = isScheduledKind(kind);
+  const series = task.series ?? null;
+  const noun = taskKindNoun(kind);
 
   /** Okno zawsze startuje od zapisanego stanu — po odswiezeniu strony dane moga byc nowsze. */
   function openDialog() {
@@ -81,6 +94,8 @@ export function EditTaskButton({
     setContactId(task.contactId ?? "");
     setError(null);
     setConfirmDelete(false);
+    setConfirmEnd(false);
+    setScope("one");
     setOpen(true);
   }
 
@@ -110,7 +125,7 @@ export function EditTaskButton({
 
     // Pole wykonawcy i godzin wysylamy tylko tam, gdzie wolno je zmienic — zablokowane
     // pole nie trafia do FormData, a pusty string zostalby odczytany jako "odepnij".
-    const res = await fetch(`/api/tasks/${task.id}`, {
+    const res = await fetch(`/api/tasks/${task.id}${scopeQuery(scope)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -139,9 +154,9 @@ export function EditTaskButton({
     router.refresh();
   }
 
-  async function remove() {
+  async function remove(deleteScope: Scope) {
     setPending(true);
-    const res = await fetch(`/api/tasks/${task.id}`, { method: "DELETE" });
+    const res = await fetch(`/api/tasks/${task.id}${scopeQuery(deleteScope)}`, { method: "DELETE" });
     if (!res.ok) {
       setError(await readError(res, "Nie udało się usunąć zadania."));
       setPending(false);
@@ -149,6 +164,21 @@ export function EditTaskButton({
       return;
     }
     router.push(isCrm ? `/tasks?projekt=${CRM_FILTER}` : "/tasks");
+    router.refresh();
+  }
+
+  /** Konczy powtarzanie: to wystapienie zostaje, pozniejsze niezamkniete znikaja. */
+  async function endSeries() {
+    setPending(true);
+    setError(null);
+    const res = await fetch(`/api/tasks/${task.id}/series`, { method: "DELETE" });
+    setPending(false);
+    if (!res.ok) {
+      setError(await readError(res, "Nie udało się zakończyć powtarzania."));
+      setConfirmEnd(false);
+      return;
+    }
+    setOpen(false);
     router.refresh();
   }
 
@@ -164,6 +194,48 @@ export function EditTaskButton({
       {open && (
         <Dialog title={`Edycja: ${task.code}`} onClose={() => setOpen(false)}>
           <form onSubmit={save} className="mt-5 space-y-4">
+            {series && (
+              <div className="border border-border bg-surface-2 px-3 py-2.5 text-[12.5px] text-ink-soft">
+                <p>
+                  <span aria-hidden>↻ </span>
+                  {series.open ? "Powtarza się" : "Wystąpienie zakończonej serii"}:{" "}
+                  <span className="font-semibold text-ink">{series.label}</span>
+                </p>
+                {series.open && canDelete && (
+                  <div className="mt-1.5">
+                    {confirmEnd ? (
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span>Późniejsze niezamknięte wystąpienia zostaną usunięte.</span>
+                        <button
+                          type="button"
+                          onClick={endSeries}
+                          disabled={pending}
+                          className="bg-crit px-2.5 py-1 text-[12px] font-bold text-white hover:opacity-90 disabled:opacity-50"
+                        >
+                          Zakończ powtarzanie
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmEnd(false)}
+                          className="px-1.5 py-1 text-[12px] font-semibold text-muted hover:text-ink"
+                        >
+                          Anuluj
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmEnd(true)}
+                        className="text-[12px] font-semibold text-accent hover:underline"
+                      >
+                        Zakończ powtarzanie po tym wystąpieniu…
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             <TaskKindPicker
               value={kind}
               onChange={(next) => {
@@ -275,6 +347,39 @@ export function EditTaskButton({
               />
             </label>
 
+            {series?.open && (
+              <fieldset className="border-t border-border pt-3">
+                <legend className={dialogLabel}>Zmiana dotyczy</legend>
+                <div className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-ink">
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="scope"
+                      checked={scope === "one"}
+                      onChange={() => setScope("one")}
+                      className="h-4 w-4 accent-[var(--accent)]"
+                    />
+                    Tylko tego wystąpienia
+                  </label>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="radio"
+                      name="scope"
+                      checked={scope === "following"}
+                      onChange={() => setScope("following")}
+                      className="h-4 w-4 accent-[var(--accent)]"
+                    />
+                    Tego i kolejnych
+                  </label>
+                </div>
+                <p className="mt-1 text-[11.5px] text-muted">
+                  {scope === "following"
+                    ? "Kolejne niezamknięte wystąpienia dostaną te same dane i godzinę; ich dni zostają według reguły. Status zmienia się tylko tutaj."
+                    : "Kolejne wystąpienia zostaną bez zmian."}
+                </p>
+              </fieldset>
+            )}
+
             {error && (
               <p className="rounded-lg border border-crit bg-crit-soft px-3 py-2 text-[13px] text-crit">
                 {error}
@@ -300,21 +405,33 @@ export function EditTaskButton({
               {canDelete && (
                 <span className="ml-auto">
                   {confirmDelete ? (
-                    <button
-                      type="button"
-                      onClick={remove}
-                      disabled={pending}
-                      className="rounded-lg bg-crit px-4 py-2.5 text-[13px] font-bold text-white hover:opacity-90"
-                    >
-                      Potwierdzam usunięcie
-                    </button>
+                    <span className="flex flex-wrap justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => remove("one")}
+                        disabled={pending}
+                        className="rounded-lg bg-crit px-4 py-2.5 text-[13px] font-bold text-white hover:opacity-90"
+                      >
+                        {series?.open ? "Usuń tylko to" : "Potwierdzam usunięcie"}
+                      </button>
+                      {series?.open && (
+                        <button
+                          type="button"
+                          onClick={() => remove("following")}
+                          disabled={pending}
+                          className="rounded-lg border border-crit px-4 py-2.5 text-[13px] font-bold text-crit hover:bg-crit-soft"
+                        >
+                          Usuń to i kolejne
+                        </button>
+                      )}
+                    </span>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(true)}
                       className="rounded-lg px-4 py-2.5 text-[13px] font-semibold text-muted hover:text-crit"
                     >
-                      Usuń {taskKindNoun(kind)}…
+                      Usuń {noun}…
                     </button>
                   )}
                 </span>
@@ -326,6 +443,8 @@ export function EditTaskButton({
                 {isCrm
                   ? "Usunięcie skasuje też komentarze i listę współpracowników zadania."
                   : "Usunięcie skasuje też komentarze zadania. Zarejestrowane godziny zostaną w projekcie — odłączą się od zadania, ale nie znikną z rentowności."}
+                {series?.open &&
+                  " „Usuń tylko to” zostawia kolejne wystąpienia. „To i kolejne” usuwa też późniejsze niezamknięte wystąpienia i kończy powtarzanie."}
               </p>
             )}
           </form>

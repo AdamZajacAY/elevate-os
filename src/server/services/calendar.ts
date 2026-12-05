@@ -46,7 +46,7 @@ function fold(line: string): string {
 }
 
 /** Spotkania i calle z przeszlosci trzymamy w kalendarzu przez kwartal — starsze tylko zasmiecaja feed. */
-const SCHEDULED_HISTORY_DAYS = 90;
+export const SCHEDULED_HISTORY_DAYS = 90;
 
 export type ScheduledTaskEvent = {
   id: string;
@@ -63,10 +63,15 @@ export type ScheduledTaskEvent = {
  * Celowo nie "wszystko, co widzi" — kalendarz Administratora nie ma byc kalendarzem calej firmy.
  * Wspolne dla feedu iCal i synchronizacji z Google.
  */
-export async function collectScheduledTasks(userId: string): Promise<ScheduledTaskEvent[]> {
+export async function collectScheduledTasks(
+  userId: string,
+  /** Tylko te zadania — przy wypychaniu pojedynczej zmiany do Google. */
+  options: { taskIds?: string[] } = {},
+): Promise<ScheduledTaskEvent[]> {
   const since = new Date(Date.now() - SCHEDULED_HISTORY_DAYS * 86_400_000);
   const tasks = await prisma.task.findMany({
     where: {
+      ...(options.taskIds ? { id: { in: options.taskIds } } : {}),
       kind: { in: ["MEETING", "CALL"] },
       dueDate: { gte: since },
       OR: [{ assigneeId: userId }, { collaborators: { some: { userId } } }],

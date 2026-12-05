@@ -8,9 +8,9 @@ import { Pill, priorityTone } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { readError } from "@/components/crm/Dialog";
 import { PRIORITY_LABEL, TASK_STATUS_LABEL, labelOf } from "@/lib/domain";
-import { CRM_FILTER, isOverdue, isScheduledKind } from "@/lib/tasks";
+import { CRM_FILTER, isOverdue, isScheduledKind, laterOccurrences } from "@/lib/tasks";
 import { OverdueBadge, OVERDUE_ROW } from "@/components/tasks/Overdue";
-import { TaskKindIcon } from "@/components/tasks/TaskKind";
+import { RecurringTag, TaskKindIcon } from "@/components/tasks/TaskKind";
 import { WhenLines } from "@/components/tasks/When";
 import {
   CrmTaskDialog,
@@ -34,6 +34,9 @@ export type CrmTaskRow = {
   collaboratorNames: string[];
   opportunityId: string | null;
   opportunityTitle: string | null;
+  seriesId: string | null;
+  /** Opis reguly serii ("co tydzień w pn") albo null. */
+  seriesLabel: string | null;
 };
 
 /** "1 otwarte", "3 otwarte", "5 otwartych". */
@@ -82,7 +85,9 @@ export function ClientTasks({
   const [dialogKind, setDialogKind] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const open = rows.filter((t) => t.status !== "DONE").sort(byDue);
+  // Z serii widac najblizsze wystapienie; dalsze sa policzone przy nim, nie wypisane.
+  const { hidden, laterCount } = laterOccurrences(rows);
+  const open = rows.filter((t) => t.status !== "DONE" && !hidden.has(t.id)).sort(byDue);
   const done = rows.filter((t) => t.status === "DONE");
   const overdueCount = open.filter((t) => isOverdue(t.dueDate, t.status)).length;
   const meetingsCount = open.filter((t) => isScheduledKind(t.kind)).length;
@@ -137,6 +142,10 @@ export function ClientTasks({
               {t.title}
             </Link>
             {overdue && <OverdueBadge dueDate={t.dueDate} />}
+            {!isDone && <RecurringTag label={t.seriesLabel} />}
+            {!isDone && laterCount.get(t.id) && (
+              <span className="text-[11px] text-muted">+{laterCount.get(t.id)} zaplanowane dalej</span>
+            )}
           </div>
           {scheduled && (t.contactName || t.location) && (
             <p className="mt-0.5 truncate text-[12px] text-ink-soft">

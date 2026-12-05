@@ -90,3 +90,18 @@ export function TaskKindPicker({
     </div>
   );
 }
+
+/** Znacznik wystapienia serii: "↻ co tydzień w pn". Pelny opis reguly w podpowiedzi. */
+export function RecurringTag({ label }: { label: string | null | undefined }) {
+  if (!label) return null;
+  return (
+    <span
+      title={`Powtarza się: ${label}`}
+      className="inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap bg-surface-2 px-2 py-px text-[10.5px] font-semibold text-ink-soft"
+    >
+      <span aria-hidden>↻</span>
+      <span className="sr-only">Powtarza się:</span>
+      <span className="truncate">{label}</span>
+    </span>
+  );
+}

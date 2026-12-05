@@ -6,6 +6,7 @@ import { syncToGoogleCalendar, recordSyncError } from "@/server/services/googleC
 import { googleCalendarConfigured } from "@/server/services/googleOAuth";
 import type { Role } from "@/lib/domain";
 import { audit } from "@/server/services/audit";
+import { topUpRecurringTasks } from "@/server/services/taskSeries";
 
 /**
  * Skan proaktywny uruchamiany przez harmonogram (spec 11, Faza 5).
@@ -32,6 +33,8 @@ export async function POST(req: Request) {
     return Response.json({ error: "Brak autoryzacji" }, { status: 401 });
   }
 
+  // Najpierw kolejne wystapienia serii — skan i kalendarze maja je juz widziec.
+  const recurringCreated = await topUpRecurringTasks({ force: true });
   const result = await scanForNotifications();
 
   // Podsumowanie mailowe — jeden mail na osobę, nie jeden na powiadomienie.
@@ -88,7 +91,7 @@ export async function POST(req: Request) {
     }
   }
 
-  const summary = { ...result, emailsSent, calendarsSynced, calendarsFailed };
+  const summary = { ...result, recurringCreated, emailsSent, calendarsSynced, calendarsFailed };
   await audit(null, "CRON_SCAN", "notification", null, summary);
   return Response.json(summary);
 }

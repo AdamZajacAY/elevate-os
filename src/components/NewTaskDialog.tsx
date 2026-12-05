@@ -11,6 +11,12 @@ import {
   defaultTiming,
   timingToPayload,
 } from "@/components/tasks/TaskTimingFields";
+import {
+  NO_RECURRENCE,
+  RecurrenceFields,
+  anchorDayOf,
+  recurrenceToPayload,
+} from "@/components/tasks/RecurrenceFields";
 
 const field =
   "mt-1.5 w-full rounded-lg border border-border bg-bg px-3 py-2 text-[14px] text-ink outline-none focus:border-accent";
@@ -34,7 +40,9 @@ export function NewTaskDialog({
   const [kind, setKind] = useState("TASK");
   const [timing, setTiming] = useState(() => defaultTiming("TASK"));
   const [location, setLocation] = useState("");
+  const [recurrence, setRecurrence] = useState(NO_RECURRENCE);
   const scheduled = isScheduledKind(kind);
+  const anchor = anchorDayOf(kind, timing);
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -49,11 +57,18 @@ export function NewTaskDialog({
       setPending(false);
       return;
     }
+    const repeat = recurrenceToPayload(recurrence, anchor);
+    if ("error" in repeat) {
+      setError(repeat.error);
+      setPending(false);
+      return;
+    }
 
     const res = await fetch("/api/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        ...repeat,
         projectId: String(form.get("projectId") ?? ""),
         title: String(form.get("title") ?? ""),
         description: String(form.get("description") ?? ""),
@@ -121,6 +136,8 @@ export function NewTaskDialog({
           </label>
 
           <TaskTimingFields kind={kind} value={timing} onChange={setTiming} />
+
+          <RecurrenceFields value={recurrence} onChange={setRecurrence} anchor={anchor} />
 
           {scheduled && (
             <MeetingDetailsFields

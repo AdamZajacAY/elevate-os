@@ -212,6 +212,45 @@ filtrów, powiadomień i czerwonego wyróżnienia po terminie.
 - Spotkania i calle **nie liczą się do terminowości** (KPI, Finanse, pulpit) — spotkanie
   odhaczone dzień później to nie spóźniona dostawa.
 
+### Zadania, spotkania i calle cykliczne — poza specyfikacją v1.0 (grudzień 2026)
+Pole „Powtarzaj” w oknach nowego zadania (projekt) i nowego zadania / spotkania / callu (CRM):
+codziennie, w dni robocze, co tydzień, co 2 tygodnie, co miesiąc albo niestandardowo (odstęp,
+dni tygodnia), z końcem: bez końca, do dnia albo po liczbie wystąpień. Reguła liczy się od dnia
+pierwszego terminu, w czasie polskim — call o 10:00 zostaje o 10:00 po zmianie czasu.
+
+- **Każde wystąpienie to zwykłe zadanie** (`Task.seriesId`), a seria (`TaskSeries`, tabela
+  `serie_zadan`, migracja `8_zadania_cykliczne`) trzyma tylko regułę i to, do którego dnia
+  wystąpienia już powstały. Dzięki temu wystąpienie działa wszędzie jak każde zadanie: listy,
+  „Moje zadania”, wyróżnienie po terminie, komentarze, powiadomienia, iCal, Google.
+- **Wystąpienia powstają z wyprzedzeniem** — do tygodnia (codziennie), 5 tygodni (co tydzień)
+  albo 2 miesięcy (co miesiąc), najwyżej 10 naprzód i zawsze co najmniej jedno nadchodzące.
+  Dalsze dochodzą same: przy wejściu do aplikacji (po odpowiedzi, najwyżej raz na 10 minut),
+  przy odpytaniu feedu iCal, synchronizacji Google i skanie harmonogramu — plan darmowy Rendera
+  nie ma crona, więc zwykły ruch jest harmonogramem. Dni minięte bez nikogo w aplikacji nie
+  powstają wstecz jako zaległe.
+- **Nowe wystąpienie to kopia ostatniego**, które nie jest wyjątkiem: tytuł, opis, prowadzący,
+  uczestnicy, miejsce, osoba kontaktowa, godzina i długość. Status zawsze „Do zrobienia”.
+  Nieaktywne konto nie dostaje nowych wystąpień — w CRM przejmuje je opiekun szansy, opiekun
+  klienta albo autor serii. Seria zamkniętego projektu albo zanonimizowanego klienta się kończy.
+- **Edycja „tylko to” / „to i kolejne”**: „tylko to” robi z wystąpienia wyjątek (generator nie
+  weźmie go za wzór); „to i kolejne” przenosi dane i godzinę na późniejsze niezamknięte
+  wystąpienia — ich dni zostają według reguły, status zmienia się tylko w edytowanym. Samo
+  odhaczenie albo zapis formularza bez zmian wyjątku nie robi. Uczestników da się dodać
+  i odpiąć także „w kolejnych wystąpieniach” (domyślnie zaznaczone przy serii).
+- **Usuwanie**: „tylko to” zostawia resztę serii, a usunięte wystąpienie nie wraca (generator
+  idzie tylko do przodu). „To i kolejne” oraz „Zakończ powtarzanie po tym wystąpieniu” usuwają
+  późniejsze niezamknięte wystąpienia i kończą serię; zamknięte zostają jako historia.
+  Uprawnienie jak do usuwania zadania.
+- **Listy nie puchną**: tablica zadań, karta klienta i pulpit pokazują z każdej serii zaległe
+  wystąpienia i najbliższe nadchodzące; dalsze są pod przyciskiem „Pokaż dalsze wystąpienia
+  serii” (tablica) albo jako „+N zaplanowane dalej” (karta klienta).
+- Dwa równoległe uzupełnienia nie dublują wystąpień: przesunięcie „wygenerowano do” idzie
+  warunkowo w tej samej transakcji co zapis wystąpień.
+- Reguły bazy (`CHECK`): częstotliwość z listy, odstęp 1–52, koniec datą albo liczbą (nie oba,
+  liczba ≥ 2), koniec nie przed początkiem, wystąpienie serii zawsze ma termin.
+- Logika reguły: [`src/lib/recurrence.ts`](src/lib/recurrence.ts) (wspólna dla serwera
+  i formularzy), generator: [`taskSeries.ts`](src/server/services/taskSeries.ts).
+
 ### Dashboard finansowy (spec 04) — Faza 3
 [`src/server/services/finance.ts`](src/server/services/finance.ts):
 - **Rentowność** per projekt i per klient: wartość umowy vs. koszt pracy (godziny × stawka
@@ -391,8 +430,19 @@ prywatnym, a odłączenie sprowadza się do usunięcia jednego kalendarza po str
 - Tokeny **nigdy nie wychodzą na klienta** — trasa statusu nie selektuje pól `accessToken`
   ani `refreshToken`. Rozłączenie cofa zgodę po stronie Google, zanim skasuje tokeny u nas.
 - Synchronizacja jest jednokierunkowa: zmiany zrobione w Google zostaną nadpisane.
+- **Zmiany spotkań i calli idą od razu**: zapis, przesunięcie, zmiana uczestników, usunięcie
+  i nowe wystąpienia serii są wypychane po odpowiedzi (Next `after`) do kalendarzy osób,
+  których dotyczą — także osoby odpiętej albo wykonawcy usuniętego zadania (jej wydarzenie
+  znika). Dotyczy kont, które choć raz zsynchronizowały kalendarz.
+- **Pełna synchronizacja sprząta**: wydarzenia ELEVATE są oznaczone
+  (`extendedProperties.private.elevateOs`), więc po wypchnięciu wszystkiego usuwane są nasze
+  wydarzenia, których w ELEVATE już nie ma (z ostatnich 90 dni i przyszłości). Wydarzeń
+  dodanych w tym kalendarzu ręcznie sprzątanie nie dotyka.
 - Scheduler synchronizuje kalendarze wszystkich połączonych kont — awaria u jednego użytkownika
   nie blokuje reszty.
+- Przetestowane na podstawionym API Google (insert/409→PUT, DELETE, lista z filtrem znacznika):
+  wystąpienia serii trafiają z właściwą godziną, usunięte i zamienione w zwykłe zadanie znikają,
+  ponowne wypchnięcie nie dubluje, cudze wydarzenia zostają.
 
 Panel połączenia jest w **Panelu Usprawnień**, bo to ustawienie osobiste, nie systemowe.
 
@@ -415,6 +465,9 @@ ma ciasteczka. Bez ustawionego sekretu trasa odmawia zawsze (`503`), żeby nie s
 przyciskiem do generowania powiadomień. Wysyła jedno zbiorcze podsumowanie na osobę, nie mail
 na każde powiadomienie.
 
+Skan najpierw dogenerowuje kolejne wystąpienia zadań cyklicznych (bez dławienia), żeby
+powiadomienia i kalendarze już je widziały.
+
 Podpięcie pod cron:
 
 ```
@@ -433,10 +486,20 @@ ekranie logowania, zamiast wywalać się przy próbie użycia.
   jeden spójny identyfikator niezależnie od sposobu logowania.
 - Reszta profilu Google jest odrzucana (spec 09): bierzemy e-mail i imię.
 
-**Stan: kod gotowy, integracja wyłączona.** Google Workspace to koszt per użytkownik, więc
-na tym wdrożeniu nie jest włączona. Bez `AUTH_GOOGLE_ID` i `AUTH_GOOGLE_SECRET` przycisk
-logowania się nie pokazuje, a panel Kalendarza mówi wprost, że wdrożenie nie ma kluczy —
-nic się nie psuje. Włączenie to uzupełnienie trzech zmiennych środowiskowych, bez zmian w kodzie.
+**Stan: kod gotowy, integracja wyłączona.** Bez `AUTH_GOOGLE_ID` i `AUTH_GOOGLE_SECRET`
+przycisk logowania się nie pokazuje, a panel Kalendarza mówi wprost, że wdrożenie nie ma
+kluczy — nic się nie psuje. Włączenie to klient OAuth w Google Cloud Console (bezpłatny)
+i dwie zmienne środowiskowe na Renderze, bez zmian w kodzie:
+
+1. Google Cloud Console → nowy projekt → włączyć **Google Calendar API**.
+2. Ekran zgody OAuth: przy kontach firmowych w Google Workspace — typ **Internal** (bez
+   weryfikacji przez Google). Typ **External** w trybie testowym działa dla dopisanych
+   użytkowników testowych, ale Google unieważnia wtedy zgodę na kalendarz po 7 dniach;
+   na stałe wymaga publikacji i weryfikacji aplikacji (zakres kalendarza jest „wrażliwy”).
+3. Dane logowania → identyfikator klienta OAuth → aplikacja internetowa, dwa adresy powrotu:
+   `<AUTH_URL>/api/auth/callback/google` (logowanie) i
+   `<AUTH_URL>/api/google/calendar/callback` (kalendarz).
+4. Na Renderze: `AUTH_GOOGLE_ID` i `AUTH_GOOGLE_SECRET` (wdrożenie zrobi się samo).
 
 **Kalendarz działa bez Google.** Feed iCal (Administracja → Platforma) subskrybujesz
 w Kalendarzu Google, Outlooku albo Apple Calendar — za darmo, także na koncie prywatnym.
@@ -473,7 +536,8 @@ Zakres specyfikacji jest domknięty. Poza nim zostaje:
 | Migracja na Postgres/Supabase | schemat kompatybilny; do zmiany: `provider` w schemacie, adapter w [`prisma.ts`](src/lib/prisma.ts), `VACUUM INTO` → `pg_dump` w [`backup.ts`](src/server/services/backup.ts) |
 | Odtworzenie z kopii przez interfejs | kopie powstają i są weryfikowalne, ale przywracanie robi się ręcznie na serwerze |
 | Wysyłka poczty w produkcji | kod gotowy, wymaga `RESEND_API_KEY` i `EMAIL_FROM` — bez niej nie ma logowania linkiem, a link do hasła administrator przekazuje sam |
-| Logowanie Google i synchronizacja Kalendarza w produkcji | kod gotowy i przetestowany do granicy Google; wymaga `AUTH_GOOGLE_ID` i `AUTH_GOOGLE_SECRET` z Google Cloud Console |
+| Logowanie Google i synchronizacja Kalendarza w produkcji | kod gotowy i przetestowany na podstawionym API Google; wymaga klienta OAuth z Google Cloud Console oraz `AUTH_GOOGLE_ID` i `AUTH_GOOGLE_SECRET` (instrukcja wyżej) |
+| Zmiana reguły istniejącej serii | regułę ustala się przy zakładaniu; zmiana częstotliwości = „Zakończ powtarzanie” i nowa seria (dane i godzinę zmienia „to i kolejne”) |
 
 ### Znane ostrzeżenie buildu
 `jose` wewnątrz `@auth/core` używa `CompressionStream`, którego Edge Runtime nie wspiera. To

@@ -15,6 +15,7 @@ import { TaskKindIcon } from "@/components/tasks/TaskKind";
 import { TASK_STATUS_LABEL, PRIORITY_LABEL, PHASE_LABEL, labelOf } from "@/lib/domain";
 import { formatDate, formatHours, formatTime, daysUntil, dayKey } from "@/lib/format";
 import { formatWhen, isOverdue, isScheduledKind, taskKindLabel } from "@/lib/tasks";
+import { describeRecurrence, ruleFromRow } from "@/lib/recurrence";
 
 /** Link do spotkania online pokazujemy jako link; adres albo numer — jako tekst. */
 function isUrl(value: string): boolean {
@@ -45,6 +46,17 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
         select: { id: true, fullName: true, position: true, phone: true, email: true },
       },
       createdBy: { select: { fullName: true } },
+      series: {
+        select: {
+          frequency: true,
+          interval: true,
+          weekdays: true,
+          until: true,
+          count: true,
+          anchorDate: true,
+          endedAt: true,
+        },
+      },
       stage: { select: { id: true, name: true } },
       assignee: { select: { id: true, fullName: true } },
       expert: { select: { id: true, fullName: true, specialty: true } },
@@ -79,6 +91,23 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
   const overdue = isOverdue(task.dueDate, task.status);
   const scheduled = isScheduledKind(task.kind);
   const kindLabel = taskKindLabel(task.kind);
+  const seriesLabel = task.series
+    ? describeRecurrence(ruleFromRow(task.series), task.series.anchorDate.toISOString().slice(0, 10))
+    : null;
+  // Seria jest "w toku", dopoki generuje kolejne wystapienia albo ma juz zaplanowane
+  // pozniejsze — seria "6 razy" powstaje od razu cala, a nadal da sie ja zmieniac dalej.
+  const seriesOpen =
+    !!task.series &&
+    (!task.series.endedAt ||
+      (task.dueDate !== null &&
+        (await prisma.task.count({
+          where: {
+            seriesId: task.seriesId,
+            id: { not: task.id },
+            dueDate: { gt: task.dueDate },
+            status: { not: "DONE" },
+          },
+        })) > 0));
 
   // Kontakty klienta do zmiany "z kim" — tylko dla osob z dostepem do CRM. Konsultant
   // prowadzacy call widzi swoj kontakt (ponizej), ale nie cala liste osob klienta.
@@ -130,6 +159,11 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
                 <TaskKindIcon kind={task.kind} className="h-3 w-3" />
                 {kindLabel}
               </Pill>
+            )}
+            {seriesLabel && (
+              <span title={seriesOpen ? "Powtarza się" : "Seria zakończona"}>
+                <Pill tone={seriesOpen ? "accent" : "neutral"}>↻ {seriesLabel}</Pill>
+              </span>
             )}
             {crm && <Pill tone="accent">Sprzedaż · CRM</Pill>}
             <Pill tone={task.status === "DONE" ? "good" : "accent"}>{statusLabel}</Pill>
@@ -190,6 +224,7 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
                 hasTime: task.hasTime,
                 location: task.location,
                 contactId: task.contactId,
+                series: seriesLabel ? { label: seriesLabel, open: seriesOpen } : null,
               }}
               contacts={editContacts}
             />
@@ -363,6 +398,7 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
             currentUserId={user.id}
             canManage={perm.canManageCollaborators}
             meeting={scheduled}
+            recurring={seriesOpen}
           />
 
           {/* Czas rejestruje sie na projekt (rentownosc) — zadanie sprzedazowe go nie ma. */}

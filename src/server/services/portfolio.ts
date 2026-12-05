@@ -3,6 +3,10 @@ import { projectScopeWhere, canSeeFinancials } from "@/lib/rbac";
 import { redactMany } from "@/lib/redact";
 import { isOnTime, startOfDay } from "@/lib/format";
 import type { Role } from "@/lib/domain";
+import { laterOccurrences } from "@/lib/tasks";
+
+/** Ile pozycji pokazuje kafelek "Moje zadania" na pulpicie. */
+const MY_TASKS_LIMIT = 8;
 
 /** Dane pulpitu — zawezone do zakresu roli, z finansami tylko dla uprawnionych. */
 export async function getDashboardData(userId: string, role: Role) {
@@ -42,11 +46,14 @@ export async function getDashboardData(userId: string, role: Role) {
         dueDate: true,
         hasTime: true,
         assigneeId: true,
+        seriesId: true,
         project: { select: { id: true, code: true, name: true } },
         client: { select: { name: true } },
       },
       orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }],
-      take: 8,
+      // Z zapasem: dalsze wystapienia serii sa zwijane, a codzienne zadanie
+      // zajeloby inaczej caly kafelek samymi kopiami.
+      take: MY_TASKS_LIMIT * 5,
     }),
     // Od poczatku dnia: zadanie z terminem na dzis nie jest jeszcze po terminie
     // (ta sama regula co czerwone wyroznienie na listach — `isOverdue`).
@@ -92,12 +99,22 @@ export async function getDashboardData(userId: string, role: Role) {
     projects: redactMany("project", role, projects),
     byPhase,
     byRag,
-    myTasks,
+    myTasks: firstOccurrencesOnly(myTasks).slice(0, MY_TASKS_LIMIT),
     overdueTasks,
     upcomingMilestones,
     openRisks,
     contractTotal,
   };
+}
+
+/** Bez dalszych wystapien serii — z kazdej serii zalegle i najblizsze nadchodzace. */
+function firstOccurrencesOnly<T extends { id: string; seriesId: string | null; status: string; dueDate: Date | null }>(
+  tasks: T[],
+): T[] {
+  const { hidden } = laterOccurrences(
+    tasks.map((t) => ({ ...t, dueDate: t.dueDate ? t.dueDate.toISOString() : null })),
+  );
+  return tasks.filter((t) => !hidden.has(t.id));
 }
 
 /** Terminowosc: udzial zadan zamknietych w terminie (spec 04). */

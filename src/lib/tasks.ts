@@ -150,3 +150,30 @@ export function whenParts(
   if (hasTime && startAt) return { main: `od ${formatDate(startAt)}`, sub: formatTime(startAt) };
   return { main: formatWhen(startAt, dueDate, hasTime), sub: null };
 }
+
+/**
+ * Dalsze wystapienia serii do zwiniecia na listach. Z kazdej serii widac zalegle
+ * wystapienia i najblizsze nadchodzace — kolejne, powstale z wyprzedzeniem,
+ * zasmiecalyby liste piecioma identycznymi callami. Zwraca id ukrytych i, dla
+ * pokazanego wystapienia, ile dalszych schowano.
+ */
+export function laterOccurrences<
+  T extends { id: string; seriesId: string | null; status: string; dueDate: string | null },
+>(tasks: T[], today: string = dayKey(new Date())): { hidden: Set<string>; laterCount: Map<string, number> } {
+  const upcoming = tasks
+    .filter((t) => t.seriesId && t.status !== "DONE" && t.dueDate && dayKey(t.dueDate) >= today)
+    .sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
+  const shownBySeries = new Map<string, string>();
+  const hidden = new Set<string>();
+  const laterCount = new Map<string, number>();
+  for (const t of upcoming) {
+    const shown = shownBySeries.get(t.seriesId!);
+    if (!shown) {
+      shownBySeries.set(t.seriesId!, t.id);
+      continue;
+    }
+    hidden.add(t.id);
+    laterCount.set(shown, (laterCount.get(shown) ?? 0) + 1);
+  }
+  return { hidden, laterCount };
+}

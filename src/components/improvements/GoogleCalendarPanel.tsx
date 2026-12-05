@@ -73,9 +73,10 @@ export function GoogleCalendarPanel() {
       await loadStatus();
       return;
     }
-    const r = (await res.json()) as { created: number; updated: number; total: number };
+    const r = (await res.json()) as { created: number; updated: number; removed: number; total: number };
     setMessage(
-      `Zsynchronizowano ${r.total} wydarzeń — nowych ${r.created}, zaktualizowanych ${r.updated}.`,
+      `Zsynchronizowano ${r.total} wydarzeń — nowych ${r.created}, zaktualizowanych ${r.updated}` +
+        (r.removed ? `, usuniętych nieaktualnych ${r.removed}.` : "."),
     );
     setPending(false);
     await loadStatus();
@@ -150,6 +151,13 @@ export function GoogleCalendarPanel() {
                 <p className="mt-1.5 text-[12px] text-crit">{link.lastSyncError}</p>
               )}
             </div>
+            {link.lastSyncAt && (
+              <p className="text-[12px] leading-relaxed text-muted">
+                Zmiany spotkań i calli trafiają do Google od razu po zapisie. „Synchronizuj
+                teraz” wyrównuje resztę: kamienie milowe, terminy projektów i wydarzenia,
+                których w ELEVATE już nie ma.
+              </p>
+            )}
 
             <div className="flex flex-wrap gap-2.5">
               <button
@@ -172,8 +180,8 @@ export function GoogleCalendarPanel() {
           <>
             <p className="text-[13px] text-ink-soft">
               Po połączeniu ELEVATE OS założy w Twoim koncie osobny kalendarz „ELEVATE OS”
-              i będzie do niego wypychał kamienie milowe, spotkania i terminy projektów —
-              tylko te, które widzisz w swojej roli.
+              i będzie do niego wypychał kamienie milowe, terminy projektów oraz spotkania
+              i calle, w których bierzesz udział — także cykliczne.
             </p>
             <a
               href="/api/google/calendar/connect"
