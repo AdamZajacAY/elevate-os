@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import { runRetentionCleanup } from "@/server/services/gdpr";
+import { cleanupAuditMeta, runRetentionCleanup } from "@/server/services/gdpr";
 import { audit } from "@/server/services/audit";
 
 /**
@@ -27,6 +27,6 @@ export async function POST(req: Request) {
   }
 
   const result = await runRetentionCleanup();
-  await audit(null, "GDPR_CLEANUP", "retention", null, result);
+  await audit(null, "GDPR_CLEANUP", "retention", null, cleanupAuditMeta(result, "harmonogram"));
   return Response.json(result);
 }

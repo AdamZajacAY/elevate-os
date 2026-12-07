@@ -4,6 +4,7 @@ import path from "node:path";
 import { prisma } from "@/lib/prisma";
 import { todayLocal } from "@/lib/recurrence";
 import { audit } from "@/server/services/audit";
+import { DAILY_BACKUP_KEEP } from "@/lib/retention";
 
 /**
  * Kopie zapasowe (spec 10).
@@ -26,7 +27,7 @@ import { audit } from "@/server/services/audit";
  */
 
 /** Ile kopii dziennych trzymamy — tyle tez najdluzej zyja w kopiach dane zanonimizowanych osob. */
-export const DAILY_KEEP = 14;
+export const DAILY_KEEP = DAILY_BACKUP_KEEP;
 const DISK_KEEP_LAST = 10;
 
 /** Katalog kopii na dysku; brak zmiennej = kopie nie trafiaja na dysk (np. na Renderze). */

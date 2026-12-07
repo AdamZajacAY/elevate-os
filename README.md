@@ -507,9 +507,11 @@ Podpięcie pod cron:
 Provider wchodzi do konfiguracji **tylko gdy są klucze** — bez nich przycisk nie pojawia się na
 ekranie logowania, zamiast wywalać się przy próbie użycia.
 
-- OAuth **nie zakłada kont**: zalogować się może wyłącznie ktoś, komu Administrator wcześniej
-  utworzył konto, i tylko na koncie aktywnym. Inaczej każdy adres Google byłby przepustką
-  do platformy.
+- Na **istniejące** konto wpuszcza tylko, gdy jest aktywne i Google zweryfikował adres.
+- **Nowe konto** (rola Konsultant) zakłada wyłącznie dla konta Google Workspace firmy:
+  claim `hd` musi być równy `GOOGLE_WORKSPACE_DOMAIN`. Bez tej zmiennej nie zakłada kont
+  wcale. Samo dopasowanie końcówki adresu nie wystarcza: prywatne konto Google założone
+  na służbowy adres też ma zweryfikowany e-mail.
 - Google zwraca własne `sub`, które podmieniamy na id z naszej bazy — reszta aplikacji dostaje
   jeden spójny identyfikator niezależnie od sposobu logowania.
 - Reszta profilu Google jest odrzucana (spec 09): bierzemy e-mail i imię.
@@ -524,6 +526,7 @@ i dwie zmienne środowiskowe na Renderze, bez zmian w kodzie:
    weryfikacji przez Google). Typ **External** w trybie testowym działa dla dopisanych
    użytkowników testowych, ale Google unieważnia wtedy zgodę na kalendarz po 7 dniach;
    na stałe wymaga publikacji i weryfikacji aplikacji (zakres kalendarza jest „wrażliwy”).
+   W polu polityki prywatności podaj `<AUTH_URL>/polityka-prywatnosci`.
 3. Dane logowania → identyfikator klienta OAuth → aplikacja internetowa, dwa adresy powrotu:
    `<AUTH_URL>/api/auth/callback/google` (logowanie) i
    `<AUTH_URL>/api/google/calendar/callback` (kalendarz).
@@ -539,8 +542,10 @@ Pełna instrukcja konfiguracji, gdyby kiedyś była potrzebna, jest w [`.env.exa
 ### Bezpieczeństwo i RODO (spec 10)
 
 Pełny opis: **[BEZPIECZENSTWO.md](BEZPIECZENSTWO.md)** — kontrola dostępu, szyfrowanie,
-nagłówki, ślad audytowy, kategorie danych osobowych, prawa podmiotów, retencja i lista
-tego, czego brakuje przed produkcją.
+sesje, nagłówki, ślad audytowy, kategorie danych osobowych, prawa podmiotów, retencja
+i lista tego, czego brakuje. Dokumentacja organizacyjna (rejestr czynności, podmioty
+przetwarzające, procedury żądań i naruszeń): **[RODO.md](RODO.md)**. Ustalenia audytu
+z 07.12.2026 i ich status: **[AUDYT-BEZPIECZENSTWA.md](AUDYT-BEZPIECZENSTWA.md)**.
 
 W skrócie:
 - **Trzy warstwy kontroli dostępu**: `rbac.ts` (rola → moduł), `access.ts` (użytkownik →
@@ -549,11 +554,17 @@ W skrócie:
   wyciek kopii bazy nie oddaje dostępu do kalendarzy.
 - **Blokada logowania** na dwóch poziomach: para (IP, e-mail) oraz sam e-mail — bo
   `X-Forwarded-For` pochodzi od klienta i można go zmyślić.
-- **CSP z zamkniętą listą domen**, HSTS, `X-Frame-Options: DENY`.
+- **Sesje odwoływalne**: zmiana hasła, dezaktywacja i „wyloguj na wszystkich urządzeniach”
+  unieważniają wydane sesje od razu (`sessionsValidAfter`, migracja `10_sesje_rodo`).
+- **CSP z zamkniętą listą domen**, HSTS, `X-Frame-Options: DENY`, COOP i CORP; middleware
+  odrzuca żądania zapisu do API wysłane z obcej witryny (`Sec-Fetch-Site`).
 - **Ślad audytowy** każdej operacji zapisu; hasła i tokeny nigdy do niego nie trafiają.
-- **RODO**: eksport danych (każdy własne bez pytania Administratora), anonimizacja zamiast
-  usunięcia (rekordy finansowe podlegają 5-letniej retencji rachunkowej), rejestr żądań,
-  automatyczne sprzątanie retencyjne. Panel administracyjny → zakładka RODO.
+- **RODO**: publiczna polityka prywatności (`/polityka-prywatnosci`, dane Administratora
+  w [`legal.ts`](src/lib/legal.ts)); eksport danych (każdy własne bez pytania
+  Administratora — Usprawnienia → Twoje dane i prywatność); anonimizacja konta, klienta,
+  pojedynczej osoby kontaktowej albo eksperta zamiast usunięcia, z wyczyszczeniem dziennika
+  zmian; rejestr żądań. Sprzątanie retencyjne uruchamia się samo raz dziennie, a okresy są
+  w jednym miejscu: [`retention.ts`](src/lib/retention.ts). Panel administracyjny → zakładka RODO.
 
 ## Czego jeszcze nie ma
 

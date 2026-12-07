@@ -1,7 +1,13 @@
 import { prisma } from "@/lib/prisma";
 import { withAuth, ok, fail } from "@/server/api";
 import { isAdmin } from "@/lib/rbac";
-import { anonymizeUser, anonymizeClient, logGdprRequest } from "@/server/services/gdpr";
+import {
+  anonymizeClient,
+  anonymizeContact,
+  anonymizeExpert,
+  anonymizeUser,
+  logGdprRequest,
+} from "@/server/services/gdpr";
 import { audit } from "@/server/services/audit";
 
 /**
@@ -61,6 +67,46 @@ export const POST = withAuth("admin", async (user, req) => {
       });
       await audit(user.id, "GDPR_ERASURE", "client", body.id, result);
       return ok({ anonymized: true, ...result });
+    }
+
+    // Jedna osoba kontaktowa — na jej zadanie, bez ruszania klienta i reszty firmy.
+    if (body.subject === "CONTACT") {
+      const target = await prisma.clientContact.findUnique({
+        where: { id: body.id },
+        select: { fullName: true, client: { select: { name: true } } },
+      });
+      if (!target) return fail(404, "Kontakt nie istnieje");
+
+      const result = await anonymizeContact(body.id);
+      await logGdprRequest({
+        kind: "ERASURE",
+        subjectType: "CONTACT",
+        subjectId: body.id,
+        subjectLabel: `${target.fullName} (${target.client.name})`,
+        requestedById: user.id,
+        note: result.notes > 0 ? `Podmieniono nazwisko w ${result.notes} notatkach — przejrzyj ich treść` : undefined,
+      });
+      await audit(user.id, "GDPR_ERASURE", "contact", body.id, result);
+      return ok({ anonymized: true, ...result });
+    }
+
+    if (body.subject === "EXPERT") {
+      const target = await prisma.externalExpert.findUnique({
+        where: { id: body.id },
+        select: { fullName: true },
+      });
+      if (!target) return fail(404, "Ekspert nie istnieje");
+
+      await anonymizeExpert(body.id);
+      await logGdprRequest({
+        kind: "ERASURE",
+        subjectType: "EXPERT",
+        subjectId: body.id,
+        subjectLabel: target.fullName,
+        requestedById: user.id,
+      });
+      await audit(user.id, "GDPR_ERASURE", "expert", body.id);
+      return ok({ anonymized: true });
     }
 
     return fail(422, "Nieznany rodzaj podmiotu");

@@ -1,14 +1,24 @@
 import { prisma } from "@/lib/prisma";
+import {
+  CLIENT_RETENTION_YEARS,
+  PROSPECT_REVIEW_YEARS,
+  RETENTION_DAYS,
+} from "@/lib/retention";
+import { queueGooglePush } from "@/server/services/googleCalendar";
+import { todayLocal, zonedToInstant } from "@/lib/recurrence";
+import { audit } from "@/server/services/audit";
 
 /**
  * RODO — realizacja praw podmiotow danych (spec 10).
  *
- * Aplikacja przetwarza dwie kategorie danych osobowych:
+ * Aplikacja przetwarza trzy kategorie osob:
  *  1. **konta pracownikow** — imie, nazwisko, e-mail, stanowisko, stawka;
  *     podstawa: umowa i prawnie uzasadniony interes administratora,
  *  2. **kontakty po stronie klienta** — imie, nazwisko, stanowisko, e-mail,
  *     telefon; podstawa: prawnie uzasadniony interes (realizacja i rozliczenie
- *     projektu, art. 6 ust. 1 lit. f).
+ *     projektu, art. 6 ust. 1 lit. f),
+ *  3. **eksperci zewnetrzni** — imie, nazwisko, firma, kontakt, stawka; podstawa:
+ *     umowa i prawnie uzasadniony interes.
  *
  * Dane firmowe klienta (nazwa, NIP, KRS, adres siedziby) nie sa danymi osobowymi
  * dla spolek prawa handlowego, ale sa nimi dla jednoosobowej dzialalnosci —
@@ -21,26 +31,14 @@ import { prisma } from "@/lib/prisma";
  * zostawiajac rekordy finansowe i statystyczne bez mozliwosci powiazania z osoba.
  */
 
-/** Ile lat po zamknieciu ostatniego projektu wolno trzymac dane klienta. */
-export const CLIENT_RETENTION_YEARS = 5;
-
-/** Po ilu dniach kasujemy techniczne slady, ktore nie sluza juz zadnemu celowi. */
-export const RETENTION_DAYS = {
-  /** Proby logowania — potrzebne wylacznie na czas okna blokady i analizy incydentu. */
-  loginAttempts: 30,
-  /** Przeczytane powiadomienia — po miesiacu nie niosa juz informacji. */
-  readNotifications: 30,
-  /** Dziennik audytu — dwa lata, zeby dalo sie odtworzyc historie zmian. */
-  auditLog: 730,
-  /** Linki z maila (logowanie, haslo) — liczone od wygasniecia; po miesiacu to juz tylko slad. */
-  authTokens: 30,
-} as const;
+// Okresy przechowywania mieszkaja w `lib/retention` — cytuje je takze polityka prywatnosci.
+export { CLIENT_RETENTION_YEARS, PROSPECT_REVIEW_YEARS, RETENTION_DAYS };
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  PRAWO DOSTEPU I PRZENOSZENIA (art. 15 i 20)
 // ═══════════════════════════════════════════════════════════════════════════
 
-export type ExportSubject = "USER" | "CLIENT";
+export type ExportSubject = "USER" | "CLIENT" | "CONTACT" | "EXPERT";
 
 /**
  * Komplet danych podmiotu w formacie nadajacym sie do odczytu maszynowego.
@@ -81,6 +79,13 @@ export async function exportUserData(userId: string) {
     checkIns,
     kpiEntries,
     collaborations,
+    createdTasks,
+    memberships,
+    loginAttempts,
+    authTokens,
+    googleCalendar,
+    activity,
+    requests,
   ] = await Promise.all([
       prisma.task.findMany({
         where: { assigneeId: userId },
@@ -128,6 +133,42 @@ export async function exportUserData(userId: string) {
         where: { userId },
         select: { createdAt: true, task: { select: { code: true, title: true, status: true } } },
       }),
+      // Zadania zalozone przez osobe (takze te, ktore przypisala innym).
+      prisma.task.findMany({
+        where: { createdById: userId },
+        select: { code: true, title: true, status: true, createdAt: true },
+      }),
+      prisma.projectMember.findMany({
+        where: { userId },
+        select: { role: true, allocation: true, joinedAt: true, leftAt: true, project: { select: { code: true, name: true } } },
+      }),
+      // Slady bezpieczenstwa to tez dane osoby: adres e-mail i IP przy kazdej probie logowania.
+      prisma.loginAttempt.findMany({
+        where: { email: user.email },
+        select: { ip: true, success: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      // Tylko metadane linkow — same tokeny sa sekretem i nie istnieja w bazie w jawnej postaci.
+      prisma.authToken.findMany({
+        where: { userId },
+        select: { purpose: true, createdAt: true, expiresAt: true, usedAt: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      // Polaczenie z Kalendarzem Google bez tokenow dostepu.
+      prisma.googleCalendarLink.findUnique({
+        where: { userId },
+        select: { googleEmail: true, scope: true, calendarId: true, lastSyncAt: true, createdAt: true },
+      }),
+      // Historia dzialan osoby z dziennika audytu (okres retencji dziennika: 2 lata).
+      prisma.auditLog.findMany({
+        where: { userId },
+        select: { action: true, entity: true, entityId: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      prisma.gdprRequest.findMany({
+        where: { subjectType: "USER", subjectId: userId },
+        select: { kind: true, status: true, createdAt: true },
+      }),
     ]);
 
   return {
@@ -145,6 +186,13 @@ export async function exportUserData(userId: string) {
     checkInyOkr: checkIns,
     wpisyKpi: kpiEntries,
     wspolpracaPrzyZadaniach: collaborations,
+    zadaniaZalozone: createdTasks,
+    zespolyProjektowe: memberships,
+    probyLogowania: loginAttempts,
+    linkiLogowaniaIHasla: authTokens,
+    kalendarzGoogle: googleCalendar,
+    historiaDzialan: activity,
+    zadaniaRodo: requests,
   };
 }
 
@@ -158,8 +206,16 @@ export async function exportClientData(clientId: string) {
           title: true,
           stage: true,
           status: true,
+          serviceType: true,
           value: true,
           probability: true,
+          source: true,
+          leadDate: true,
+          expectedCloseDate: true,
+          decisionNote: true,
+          lostReason: true,
+          notes: true,
+          closedAt: true,
           createdAt: true,
         },
       },
@@ -181,10 +237,14 @@ export async function exportClientData(clientId: string) {
       tasks: {
         select: {
           code: true,
+          kind: true,
           title: true,
           description: true,
           status: true,
+          startAt: true,
           dueDate: true,
+          location: true,
+          contact: { select: { fullName: true } },
           createdAt: true,
           comments: { select: { body: true, createdAt: true } },
         },
@@ -207,6 +267,32 @@ export async function exportClientData(clientId: string) {
 /** Wartosc zastepcza — czytelna dla czlowieka, jednoznacznie nieodwracalna. */
 function placeholder(kind: string, id: string): string {
   return `[${kind} zanonimizowany ${id.slice(0, 6)}]`;
+}
+
+type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+
+/**
+ * Czysci tresc wpisow dziennika audytu o danych rekordach. Dziennik zapisuje zmiany
+ * razem z wartosciami (imie, e-mail, telefon, notatki), wiec bez tego dane osoby
+ * zanonimizowanej przezywalyby w nim 2 lata — i trafialy do kazdej kopii dziennej.
+ * Sam fakt operacji (kto, co, kiedy) zostaje: to slad rozliczalnosci, nie dane podmiotu.
+ */
+async function scrubAuditMeta(tx: Tx, entity: string, ids: string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const result = await tx.auditLog.updateMany({
+    where: { entity, entityId: { in: ids }, meta: { not: null } },
+    data: { meta: JSON.stringify({ usunieto: "anonimizacja RODO" }) },
+  });
+  return result.count;
+}
+
+/** Zadania-spotkania i calle danego zbioru — po anonimizacji ich wydarzenia w Google trzeba nadpisac. */
+async function scheduledTaskIds(where: { clientId?: string; contactId?: string }): Promise<string[]> {
+  const rows = await prisma.task.findMany({
+    where: { ...where, kind: { in: ["MEETING", "CALL"] } },
+    select: { id: true },
+  });
+  return rows.map((r) => r.id);
 }
 
 /**
@@ -245,6 +331,12 @@ export async function anonymizeUser(userId: string): Promise<void> {
     // Tokeny do zewnetrznych uslug musza zniknac razem z kontem.
     await tx.googleCalendarLink.deleteMany({ where: { userId } });
     await tx.notification.deleteMany({ where: { userId } });
+
+    // Dziennik: zmiany konta niosly e-mail, imie, stanowisko i stawke; polaczenie
+    // z Google — adres konta Google.
+    for (const entity of ["user", "googleCalendar", "calendarToken"]) {
+      await scrubAuditMeta(tx, entity, [userId]);
+    }
   });
 }
 
@@ -261,7 +353,9 @@ export async function anonymizeClient(clientId: string): Promise<{ contacts: num
   if (!client) throw new Error("Klient nie istnieje");
   if (client.anonymizedAt) throw new Error("Klient zostal juz zanonimizowany");
 
-  return prisma.$transaction(async (tx) => {
+  const googleTaskIds = await scheduledTaskIds({ clientId });
+
+  const result = await prisma.$transaction(async (tx) => {
     await tx.client.update({
       where: { id: clientId },
       data: {
@@ -312,7 +406,191 @@ export async function anonymizeClient(clientId: string): Promise<{ contacts: num
       data: { body: "[treść usunięta — anonimizacja klienta]", mentions: null },
     });
 
-    return { contacts: contacts.length };
+    // Szanse sprzedazowe: notatki, uzasadnienie decyzji i powod przegranej to zwykle
+    // opis rozmow z konkretnymi osobami. Tytul, etap i wartosc zostaja dla statystyk.
+    await tx.opportunity.updateMany({
+      where: { clientId },
+      data: { notes: null, decisionNote: null, lostReason: null },
+    });
+
+    // Dziennik audytu: zmiany klienta, kontaktow, szans, notatek i zadan niosly ich tresc.
+    const [opportunities, notes, tasks] = await Promise.all([
+      tx.opportunity.findMany({ where: { clientId }, select: { id: true } }),
+      tx.meetingNote.findMany({ where: { clientId }, select: { id: true } }),
+      tx.task.findMany({ where: { clientId }, select: { id: true } }),
+    ]);
+    const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
+    let auditScrubbed = await scrubAuditMeta(tx, "client", [clientId]);
+    auditScrubbed += await scrubAuditMeta(tx, "contact", ids(contacts));
+    auditScrubbed += await scrubAuditMeta(tx, "opportunity", ids(opportunities));
+    auditScrubbed += await scrubAuditMeta(tx, "meetingNote", ids(notes));
+    auditScrubbed += await scrubAuditMeta(tx, "task", ids(tasks));
+
+    return { contacts: contacts.length, auditScrubbed };
+  });
+
+  // Spotkania i calle w Kalendarzu Google niosly nazwe klienta i miejsce — nadpisujemy je
+  // stanem po anonimizacji (po odpowiedzi, przez kolejke wypychania).
+  queueGooglePush(googleTaskIds);
+  return result;
+}
+
+// ── Pojedyncza osoba kontaktowa ─────────────────────────────────────────────
+
+/**
+ * Dane jednej osoby kontaktowej (art. 15) — bez reszty klienta. Eksport calego klienta
+ * dla osoby z jego firmy ujawnialby dane jej wspolpracownikow.
+ */
+export async function exportContactData(contactId: string) {
+  const contact = await prisma.clientContact.findUnique({
+    where: { id: contactId },
+    select: {
+      id: true,
+      fullName: true,
+      position: true,
+      email: true,
+      phone: true,
+      decisionLevel: true,
+      isPrimary: true,
+      notes: true,
+      createdAt: true,
+      updatedAt: true,
+      anonymizedAt: true,
+      client: { select: { name: true } },
+    },
+  });
+  if (!contact) return null;
+
+  // Spotkania i calle z ta osoba oraz notatki, w ktorych wystepuje z imienia i nazwiska.
+  const [meetings, notes] = await Promise.all([
+    prisma.task.findMany({
+      where: { contactId },
+      select: { code: true, kind: true, title: true, startAt: true, dueDate: true, location: true, status: true },
+    }),
+    prisma.meetingNote.findMany({
+      where: { attendees: { contains: contact.fullName, mode: "insensitive" } },
+      select: { title: true, meetingDate: true, attendees: true },
+    }),
+  ]);
+
+  return {
+    wygenerowano: new Date().toISOString(),
+    podmiot: "osoba kontaktowa klienta",
+    kontakt: contact,
+    spotkaniaICalle: meetings,
+    notatkiZeSpotkan: notes,
+  };
+}
+
+/**
+ * Anonimizuje jedna osobe kontaktowa — na jej zadanie, bez ruszania klienta i innych
+ * osob z firmy. Spotkania zostaja (historia pracy), znika miejsce spotkania i nazwisko
+ * z list uczestnikow notatek.
+ */
+export async function anonymizeContact(contactId: string): Promise<{ notes: number }> {
+  const contact = await prisma.clientContact.findUnique({
+    where: { id: contactId },
+    select: { id: true, fullName: true, anonymizedAt: true },
+  });
+  if (!contact) throw new Error("Kontakt nie istnieje");
+  if (contact.anonymizedAt) throw new Error("Kontakt zostal juz zanonimizowany");
+
+  const googleTaskIds = await scheduledTaskIds({ contactId });
+  const label = placeholder("Kontakt", contactId);
+
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.clientContact.update({
+      where: { id: contactId },
+      data: {
+        fullName: label,
+        position: null,
+        email: null,
+        phone: null,
+        notes: null,
+        anonymizedAt: new Date(),
+      },
+    });
+    await tx.task.updateMany({ where: { contactId }, data: { location: null } });
+
+    // Lista uczestnikow notatki to wolny tekst — podmieniamy pelne imie i nazwisko.
+    // Odmienione formy w tresci notatek trzeba przejrzec recznie (opisane w RODO.md).
+    const notes = await tx.meetingNote.findMany({
+      where: { attendees: { contains: contact.fullName, mode: "insensitive" } },
+      select: { id: true, attendees: true },
+    });
+    const pattern = new RegExp(contact.fullName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    for (const note of notes) {
+      await tx.meetingNote.update({
+        where: { id: note.id },
+        data: { attendees: (note.attendees ?? "").replace(pattern, label) },
+      });
+    }
+
+    await scrubAuditMeta(tx, "contact", [contactId]);
+    return { notes: notes.length };
+  });
+
+  queueGooglePush(googleTaskIds);
+  return result;
+}
+
+// ── Ekspert zewnetrzny ──────────────────────────────────────────────────────
+
+/** Dane eksperta zewnetrznego (art. 15 i 20) — osoba fizyczna, czesto jednoosobowa firma. */
+export async function exportExpertData(expertId: string) {
+  const expert = await prisma.externalExpert.findUnique({
+    where: { id: expertId },
+    select: {
+      id: true,
+      fullName: true,
+      specialty: true,
+      company: true,
+      email: true,
+      phone: true,
+      hourlyRate: true,
+      availability: true,
+      rating: true,
+      notes: true,
+      isActive: true,
+      createdAt: true,
+      updatedAt: true,
+      anonymizedAt: true,
+      assignments: { select: { createdAt: true, project: { select: { code: true, name: true } } } },
+      tasks: { select: { code: true, title: true, status: true, dueDate: true } },
+    },
+  });
+  if (!expert) return null;
+  return { wygenerowano: new Date().toISOString(), podmiot: "ekspert zewnetrzny", ekspert: expert };
+}
+
+/**
+ * Anonimizuje eksperta. Przypisania do projektow i zadania zostaja — sluza rozliczeniu
+ * projektow — ale nie da sie ich juz powiazac z osoba.
+ */
+export async function anonymizeExpert(expertId: string): Promise<void> {
+  const expert = await prisma.externalExpert.findUnique({
+    where: { id: expertId },
+    select: { id: true, anonymizedAt: true },
+  });
+  if (!expert) throw new Error("Ekspert nie istnieje");
+  if (expert.anonymizedAt) throw new Error("Ekspert zostal juz zanonimizowany");
+
+  await prisma.$transaction(async (tx) => {
+    await tx.externalExpert.update({
+      where: { id: expertId },
+      data: {
+        fullName: placeholder("Ekspert", expertId),
+        company: null,
+        email: null,
+        phone: null,
+        notes: null,
+        rating: null,
+        availability: "NIEDOSTEPNY",
+        isActive: false,
+        anonymizedAt: new Date(),
+      },
+    });
+    await scrubAuditMeta(tx, "expert", [expertId]);
   });
 }
 
@@ -327,6 +605,8 @@ export type CleanupResult = {
   auditLog: number;
   clientsFlagged: number;
   clientsOverdue: string[];
+  /** Potencjalni klienci bez projektu i bez ruchu od PROSPECT_REVIEW_YEARS lat. */
+  prospectsForReview: string[];
 };
 
 function daysAgo(days: number): Date {
@@ -388,6 +668,24 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
     select: { id: true, name: true },
   });
 
+  // Lead bez projektu nie ma daty zamkniecia, od ktorej liczy sie 5 lat — bez tego
+  // lezalby w bazie bez konca. Brak ruchu przez PROSPECT_REVIEW_YEARS lat = przeglad.
+  const cutoff = new Date();
+  cutoff.setFullYear(cutoff.getFullYear() - PROSPECT_REVIEW_YEARS);
+  const stale = { none: { updatedAt: { gte: cutoff } } };
+  const prospects = await prisma.client.findMany({
+    where: {
+      anonymizedAt: null,
+      projects: { none: {} },
+      updatedAt: { lt: cutoff },
+      opportunities: stale,
+      tasks: stale,
+      meetingNotes: stale,
+      contacts: stale,
+    },
+    select: { id: true, name: true },
+  });
+
   return {
     loginAttempts: loginAttempts.count,
     authTokens: authTokens.count,
@@ -395,13 +693,63 @@ export async function runRetentionCleanup(): Promise<CleanupResult> {
     auditLog: auditLog.count,
     clientsFlagged,
     clientsOverdue: overdue.map((c) => `${c.name} (${c.id})`),
+    prospectsForReview: prospects.map((c) => `${c.name} (${c.id})`),
   };
+}
+
+/**
+ * Wpis do dziennika po sprzataniu — same liczby. Nazwy klientow do przegladu (u jednoosobowych
+ * firm to dane osobowe) Administrator widzi w panelu; nie musza lezec w dzienniku 2 lata.
+ */
+export function cleanupAuditMeta(result: CleanupResult, trigger: "automatyczne" | "reczne" | "harmonogram") {
+  return {
+    wyzwalacz: trigger,
+    loginAttempts: result.loginAttempts,
+    authTokens: result.authTokens,
+    notifications: result.notifications,
+    auditLog: result.auditLog,
+    clientsFlagged: result.clientsFlagged,
+    clientsOverdue: result.clientsOverdue.length,
+    prospectsForReview: result.prospectsForReview.length,
+  };
+}
+
+const RETENTION_CHECK_MS = 10 * 60_000;
+let lastRetentionCheck = 0;
+let retentionRunning: Promise<CleanupResult | null> | null = null;
+
+/**
+ * Sprzatanie retencyjne raz dziennie, wyzwalane zwyklym ruchem w aplikacji — jak kopia
+ * dzienna. Plan free Rendera nie ma crona, wiec bez tego retencja dzialala tylko po
+ * kliknieciu w panelu, czyli w praktyce wcale. Dlawione do jednego sprawdzenia na
+ * 10 minut na proces; "juz dzis bylo" rozpoznajemy po wpisie w dzienniku.
+ */
+export async function ensureDailyRetention(): Promise<CleanupResult | null> {
+  if (retentionRunning) return retentionRunning;
+  if (Date.now() - lastRetentionCheck < RETENTION_CHECK_MS) return null;
+  lastRetentionCheck = Date.now();
+
+  retentionRunning = (async () => {
+    const startOfDay = zonedToInstant(todayLocal(), "00:00");
+    const done = await prisma.auditLog.findFirst({
+      where: { action: "GDPR_CLEANUP", createdAt: { gte: startOfDay } },
+      select: { id: true },
+    });
+    if (done) return null;
+
+    const result = await runRetentionCleanup();
+    await audit(null, "GDPR_CLEANUP", "retention", null, cleanupAuditMeta(result, "automatyczne"));
+    return result;
+  })().finally(() => {
+    retentionRunning = null;
+  });
+  return retentionRunning;
 }
 
 /** Zapis zadania podmiotu danych — obowiazek udokumentowania (art. 12 ust. 3). */
 export async function logGdprRequest(params: {
   kind: "EXPORT" | "ERASURE";
-  subjectType: "USER" | "CLIENT" | "CONTACT";
+  subjectType: "USER" | "CLIENT" | "CONTACT" | "EXPERT";
   subjectId: string;
   subjectLabel: string;
   requestedById: string | null;

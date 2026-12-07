@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { PHASES, PHASE_LABEL, PHASE_DESC } from "@/lib/domain";
+import { LEGAL } from "@/lib/legal";
 import logoWhite from "@/assets/brand/logo-white.png";
 
 /** Gradacja faz na granacie: od granatu posredniego do jasnego niebieskiego. */
@@ -77,6 +79,17 @@ export function AuthShell({
           </h2>
           {lead && <p className="mt-1.5 text-[13.5px] text-ink-soft">{lead}</p>}
           {children}
+
+          {/* Klauzula informacyjna (art. 13 RODO) — w chwili zbierania danych, czyli przy logowaniu. */}
+          <p className="mt-10 border-t border-border pt-4 text-[11.5px] leading-relaxed text-muted">
+            Administratorem Twoich danych jest {LEGAL.controllerName}, {LEGAL.controllerAddress}.
+            Przetwarzamy je, żeby dać Ci dostęp do platformy i chronić ją przed nadużyciami.
+            Prawa, które Ci przysługują, i pozostałe szczegóły opisuje{" "}
+            <Link href="/polityka-prywatnosci" className="text-accent hover:underline">
+              polityka prywatności
+            </Link>
+            .
+          </p>
         </div>
       </section>
     </main>

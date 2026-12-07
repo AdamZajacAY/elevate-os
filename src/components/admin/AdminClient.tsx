@@ -65,6 +65,8 @@ export function AdminClient({
   backups,
   dailyBackups,
   gdprClients,
+  gdprContacts,
+  gdprExperts,
   gdprRequests,
   currentUserId,
   emailEnabled,
@@ -75,6 +77,8 @@ export function AdminClient({
   backups: { name: string; sizeBytes: number; createdAt: string }[];
   dailyBackups: DailyBackup[];
   gdprClients: { id: string; label: string; anonymized: boolean }[];
+  gdprContacts: { id: string; label: string; anonymized: boolean }[];
+  gdprExperts: { id: string; label: string; anonymized: boolean }[];
   gdprRequests: {
     id: string;
     kind: string;
@@ -333,6 +337,8 @@ export function AdminClient({
             anonymized: u.anonymized,
           }))}
           clients={gdprClients}
+          contacts={gdprContacts}
+          experts={gdprExperts}
           requests={gdprRequests}
         />
       )}

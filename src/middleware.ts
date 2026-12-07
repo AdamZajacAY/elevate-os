@@ -8,9 +8,28 @@ const { auth } = NextAuth(authConfig);
  * Rola i status konta czytane sa swiezo z bazy w `requireUser()` — dezaktywacja
  * konta dziala natychmiast, bez czekania na wygasniecie tokenu (spec 06).
  */
+/** Strony publiczne — polityka prywatnosci musi byc osiagalna bez konta (art. 13/14 RODO, ekran zgody Google). */
+const PUBLIC_PAGES = new Set(["/polityka-prywatnosci"]);
+
+/** Metody, ktore cos zmieniaja — tylko je sprawdzamy pod katem zadan z obcej strony. */
+const MUTATING = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
 export default auth((req) => {
   const isLoggedIn = !!req.auth;
   const { pathname } = req.nextUrl;
+
+  // Ochrona przed CSRF, druga warstwa obok ciasteczka sesji SameSite=Lax: przegladarka
+  // podpisuje kazde zadanie naglowkiem Sec-Fetch-Site, ktorego strona nie podrobi.
+  // Zadanie zmieniajace dane, wyslane z obcej witryny, odpada tu, zanim dotknie sesji.
+  // Brak naglowka (stare przegladarki, curl) przepuszczamy — wtedy chroni SameSite.
+  if (pathname.startsWith("/api/") && MUTATING.has(req.method)) {
+    const site = req.headers.get("sec-fetch-site");
+    if (site === "cross-site" || site === "same-site") {
+      return Response.json({ error: "Żądanie z obcej witryny odrzucone" }, { status: 403 });
+    }
+  }
+
+  if (PUBLIC_PAGES.has(pathname)) return;
 
   if (pathname === "/login") {
     if (isLoggedIn) return Response.redirect(new URL("/dashboard", req.nextUrl));

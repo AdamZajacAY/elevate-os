@@ -13,6 +13,9 @@ export const authConfig = {
       if (user) {
         token.uid = user.id as string;
         token.role = (user as { role?: string }).role ?? "CONSULTANT";
+        // Chwila zalogowania — `getCurrentUser` odrzuca sesje starsze niz
+        // `sessionsValidAfter` konta (zmiana hasla, "wyloguj wszedzie").
+        token.authTime = Date.now();
       }
       return token;
     },
@@ -20,6 +23,7 @@ export const authConfig = {
       if (session.user) {
         session.user.id = token.uid as string;
         session.user.role = token.role as string;
+        session.user.authTime = typeof token.authTime === "number" ? token.authTime : undefined;
       }
       return session;
     },

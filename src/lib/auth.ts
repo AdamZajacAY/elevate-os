@@ -44,10 +44,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       // nalezy konto — samo dopasowanie koncowki adresu nie wystarcza, bo alias
       // z innej domeny moze konczyc sie tak samo.
       const domain = process.env.GOOGLE_WORKSPACE_DOMAIN?.toLowerCase();
-      if (domain) {
-        const hd = (profile as { hd?: string }).hd?.toLowerCase();
-        if (hd !== domain && !email.endsWith(`@${domain}`)) return false;
-      }
+      // Google jest autorytatywny dla adresu tylko wtedy, gdy konto nalezy do
+      // Workspace (`hd`). Prywatne konto Google zalozone na sluzbowy adres tez ma
+      // `email_verified`, ale wlasciciel mogl dawno stracic dostep do skrzynki.
+      const hdMatches =
+        !!domain && (profile as { hd?: string }).hd?.toLowerCase() === domain;
+      if (domain && !hdMatches && !email.endsWith(`@${domain}`)) return false;
 
       const user = await prisma.user.findUnique({
         where: { email },
@@ -60,10 +62,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         return true;
       }
 
-      // Konto nie istnieje. Zakladamy je automatycznie WYLACZNIE dla domeny
-      // Workspace — bez ustawionego `GOOGLE_WORKSPACE_DOMAIN` byloby to zaproszenie
-      // dla dowolnego adresu Google.
-      if (!domain) return false;
+      // Konto nie istnieje. Zakladamy je automatycznie WYLACZNIE dla konta z
+      // Workspace firmy (potwierdzone `hd`) — bez tego byloby to zaproszenie dla
+      // dowolnego adresu Google albo dla bylego pracownika z prywatnym kontem
+      // Google na stary sluzbowy adres (po anonimizacji jego adresu nie ma w bazie).
+      if (!hdMatches) return false;
 
       const created = await prisma.user.create({
         data: {
@@ -94,6 +97,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (dbUser) {
           token.uid = dbUser.id;
           token.role = dbUser.role;
+          token.authTime = Date.now();
         }
         return token;
       }

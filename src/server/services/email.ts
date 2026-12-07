@@ -28,7 +28,9 @@ export function emailConfigured(): boolean {
  */
 export async function sendEmail(message: EmailMessage): Promise<SendResult> {
   if (!emailConfigured()) {
-    console.info(`[email] pominięto wysyłkę do ${message.to} — brak konfiguracji dostawcy`);
+    // Bez adresu odbiorcy: logi hostingu to kolejne miejsce z danymi osobowymi,
+    // a ich retencji nie kontrolujemy.
+    console.info("[email] pominięto wysyłkę — brak konfiguracji dostawcy");
     return { sent: false, reason: "not-configured" };
   }
 

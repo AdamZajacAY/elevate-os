@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 export default async function AdminPage() {
   const user = await requireModule("admin");
 
-  const [users, labels, auditLog, backups, dailyBackups, clients, gdprRequests] = await Promise.all([
+  const [users, labels, auditLog, backups, dailyBackups, clients, contacts, experts, gdprRequests] =
+    await Promise.all([
     prisma.user.findMany({
       select: {
         id: true,
@@ -38,6 +39,15 @@ export default async function AdminPage() {
     prisma.client.findMany({
       select: { id: true, name: true, anonymizedAt: true },
       orderBy: { name: "asc" },
+    }),
+    // Osoby kontaktowe i eksperci — zadania RODO jednej osoby, bez ruszania calej firmy.
+    prisma.clientContact.findMany({
+      select: { id: true, fullName: true, anonymizedAt: true, client: { select: { name: true } } },
+      orderBy: { fullName: "asc" },
+    }),
+    prisma.externalExpert.findMany({
+      select: { id: true, fullName: true, company: true, anonymizedAt: true },
+      orderBy: { fullName: "asc" },
     }),
     prisma.gdprRequest.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
   ]);
@@ -67,6 +77,16 @@ export default async function AdminPage() {
         id: c.id,
         label: c.name,
         anonymized: !!c.anonymizedAt,
+      }))}
+      gdprContacts={contacts.map((c) => ({
+        id: c.id,
+        label: `${c.fullName} — ${c.client.name}`,
+        anonymized: !!c.anonymizedAt,
+      }))}
+      gdprExperts={experts.map((e) => ({
+        id: e.id,
+        label: e.company ? `${e.fullName} — ${e.company}` : e.fullName,
+        anonymized: !!e.anonymizedAt,
       }))}
       gdprRequests={gdprRequests.map((r) => ({
         id: r.id,

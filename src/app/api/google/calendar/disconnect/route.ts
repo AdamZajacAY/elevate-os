@@ -16,9 +16,17 @@ export const POST = withAuth("dashboard", async (user) => {
   });
   if (!link) return ok({ disconnected: false, reason: "brak-polaczenia" });
 
-  await revokeToken(decryptSecret(link.refreshToken));
+  // Po zmianie AUTH_SECRET tokenu nie da sie odszyfrowac. Rozlaczenie musi sie
+  // wtedy udac mimo to: nasz egzemplarz tokenu znika razem z wierszem, a dostep
+  // po stronie Google uzytkownik odbiera w ustawieniach konta Google.
+  let revokedAtGoogle = true;
+  try {
+    await revokeToken(decryptSecret(link.refreshToken));
+  } catch {
+    revokedAtGoogle = false;
+  }
   await prisma.googleCalendarLink.delete({ where: { userId: user.id } });
-  await audit(user.id, "DISCONNECT", "googleCalendar", user.id);
+  await audit(user.id, "DISCONNECT", "googleCalendar", user.id, { revokedAtGoogle });
 
-  return ok({ disconnected: true });
+  return ok({ disconnected: true, revokedAtGoogle });
 });

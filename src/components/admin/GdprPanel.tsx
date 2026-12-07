@@ -7,6 +7,7 @@ import { Pill } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { readError } from "@/components/crm/Dialog";
 import { formatDate } from "@/lib/format";
+import { CLIENT_RETENTION_YEARS, PROSPECT_REVIEW_YEARS, RETENTION_DAYS } from "@/lib/retention";
 
 type GdprRequest = {
   id: string;
@@ -21,6 +22,15 @@ type GdprRequest = {
 
 type Subject = { id: string; label: string; anonymized: boolean };
 
+type SubjectType = "USER" | "CLIENT" | "CONTACT" | "EXPERT";
+
+const SUBJECT_LABEL: Record<SubjectType, string> = {
+  USER: "konto",
+  CLIENT: "klient",
+  CONTACT: "kontakt",
+  EXPERT: "ekspert",
+};
+
 /**
  * Realizacja praw podmiotow danych (RODO art. 15, 17, 20) plus retencja.
  * Wszystko w jednym miejscu, zeby dalo sie odpowiedziec na zadanie bez szukania
@@ -29,21 +39,26 @@ type Subject = { id: string; label: string; anonymized: boolean };
 export function GdprPanel({
   users,
   clients,
+  contacts,
+  experts,
   requests,
 }: {
   users: Subject[];
   clients: Subject[];
+  /** Osoby kontaktowe — etykieta z nazwa firmy, zeby odroznic imienników. */
+  contacts: Subject[];
+  experts: Subject[];
   requests: GdprRequest[];
 }) {
   const router = useRouter();
-  const [subjectType, setSubjectType] = useState<"USER" | "CLIENT">("USER");
+  const [subjectType, setSubjectType] = useState<SubjectType>("USER");
   const [subjectId, setSubjectId] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  const list = subjectType === "USER" ? users : clients;
+  const list = { USER: users, CLIENT: clients, CONTACT: contacts, EXPERT: experts }[subjectType];
   const selected = list.find((s) => s.id === subjectId);
 
   function exportData() {
@@ -97,6 +112,7 @@ export function GdprPanel({
       auditLog: number;
       clientsFlagged: number;
       clientsOverdue: string[];
+      prospectsForReview: string[];
     };
     setMessage(
       `Usunięto: próby logowania ${r.loginAttempts}, linki logowania ${r.authTokens}, ` +
@@ -104,6 +120,9 @@ export function GdprPanel({
         `wpisy audytu ${r.auditLog}. Oznaczono ${r.clientsFlagged} klientów datą końca retencji.` +
         (r.clientsOverdue.length > 0
           ? ` Do rozpatrzenia (okres minął): ${r.clientsOverdue.join(", ")}.`
+          : "") +
+        (r.prospectsForReview.length > 0
+          ? ` Potencjalni klienci bez ruchu od ${PROSPECT_REVIEW_YEARS} lat — do przeglądu: ${r.prospectsForReview.join(", ")}.`
           : ""),
     );
     setPending(false);
@@ -128,14 +147,16 @@ export function GdprPanel({
               <select
                 value={subjectType}
                 onChange={(e) => {
-                  setSubjectType(e.target.value as "USER" | "CLIENT");
+                  setSubjectType(e.target.value as SubjectType);
                   setSubjectId("");
                   setConfirming(false);
                 }}
                 className={select}
               >
                 <option value="USER">Konto pracownika</option>
-                <option value="CLIENT">Klient i jego kontakty</option>
+                <option value="CONTACT">Osoba kontaktowa klienta</option>
+                <option value="EXPERT">Ekspert zewnętrzny</option>
+                <option value="CLIENT">Klient i wszystkie jego kontakty</option>
               </select>
             </label>
 
@@ -196,11 +217,19 @@ export function GdprPanel({
             )}
           </div>
 
+          {subjectType === "CONTACT" && !confirming && (
+            <p className="text-[12px] leading-relaxed text-muted">
+              Żądanie osoby z firmy klienta realizuj tutaj, nie przez „Klient i wszystkie jego
+              kontakty” — eksport całego klienta ujawniłby jej dane współpracowników.
+            </p>
+          )}
+
           {confirming && (
             <p className="rounded-lg border border-crit bg-crit-soft px-3 py-2 text-[12.5px] text-crit">
               Anonimizacja jest <strong>nieodwracalna</strong>. Dane osobowe zostaną zastąpione,
               a rekordy finansowe (wpisy czasu, wartości umów) zostaną bez możliwości powiązania
-              z osobą — wymagają tego przepisy o rachunkowości.
+              z osobą — wymagają tego przepisy o rachunkowości. Treść wpisów w dzienniku audytu
+              o tym podmiocie zostanie wyczyszczona.
             </p>
           )}
 
@@ -232,10 +261,25 @@ export function GdprPanel({
           }
         />
         <ul className="space-y-1 p-5 text-[13px] text-ink-soft">
-          <li>• Próby logowania — 30 dni (potrzebne na czas blokady i analizy incydentu)</li>
-          <li>• Przeczytane powiadomienia — 30 dni</li>
-          <li>• Dziennik audytu — 2 lata (odtworzenie historii zmian)</li>
-          <li>• Dane klienta — 5 lat od zamknięcia ostatniego projektu, potem do rozpatrzenia</li>
+          <li>
+            • Próby logowania — {RETENTION_DAYS.loginAttempts} dni (potrzebne na czas blokady
+            i analizy incydentu)
+          </li>
+          <li>• Linki logowania i zmiany hasła — {RETENTION_DAYS.authTokens} dni od wygaśnięcia</li>
+          <li>• Przeczytane powiadomienia — {RETENTION_DAYS.readNotifications} dni</li>
+          <li>• Dziennik audytu — {Math.round(RETENTION_DAYS.auditLog / 365)} lata (odtworzenie historii zmian)</li>
+          <li>
+            • Dane klienta — {CLIENT_RETENTION_YEARS} lat od zamknięcia ostatniego projektu, potem
+            do rozpatrzenia
+          </li>
+          <li>
+            • Potencjalni klienci bez projektu — przegląd po {PROSPECT_REVIEW_YEARS} latach bez
+            ruchu
+          </li>
+          <li className="pt-1.5 text-[12px] text-muted">
+            Sprzątanie uruchamia się samo raz dziennie, przy pierwszym wejściu w aplikację.
+            Przycisk robi to od razu i pokazuje klientów do przeglądu.
+          </li>
         </ul>
       </Card>
 
@@ -260,7 +304,7 @@ export function GdprPanel({
                   <span className="min-w-0 flex-1 truncate text-[13px] text-ink">
                     {r.subjectLabel}
                     <span className="ml-2 font-mono text-[10.5px] text-muted">
-                      {r.subjectType === "USER" ? "konto" : "klient"}
+                      {SUBJECT_LABEL[r.subjectType as SubjectType] ?? r.subjectType}
                     </span>
                   </span>
                   {r.note && <span className="shrink-0 text-[11.5px] text-muted">{r.note}</span>}

@@ -4,6 +4,7 @@ import { userByCalendarToken } from "@/server/services/calendarToken";
 import { getCurrentUser } from "@/server/session";
 import { topUpRecurringTasks } from "@/server/services/taskSeries";
 import { ensureDailyBackup } from "@/server/services/backup";
+import { ensureDailyRetention } from "@/server/services/gdpr";
 import { after } from "next/server";
 
 /**
@@ -27,6 +28,7 @@ export async function GET(req: Request) {
   await topUpRecurringTasks();
   // Feed odpytuje kalendarz co kilka godzin, takze w dni bez nikogo w aplikacji.
   after(() => ensureDailyBackup().catch((err) => console.error("[backup] kopia dzienna nieudana", err)));
+  after(() => ensureDailyRetention().catch((err) => console.error("[rodo] sprzątanie nieudane", err)));
   const ics = await buildCalendar(owner.id, owner.role as Role);
 
   return new Response(ics, {

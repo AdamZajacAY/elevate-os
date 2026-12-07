@@ -21,22 +21,23 @@
     "db:bootstrap": "node ./node_modules/tsx/dist/cli.mjs scripts/bootstrap-admin.ts"
   },
   "dependencies": {
-    "@prisma/client": "^7.10.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.2",
     "dotenv": "^17.4.2",
     "next": "^15.5.25",
     "next-auth": "^5.0.0-beta.32",
+    "pg": "^8.13.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "zod": "^4.1.0",
-    "@prisma/adapter-pg": "^7.10.0",
-    "pg": "^8.13.0"
+    "zod": "^4.1.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
     "@tailwindcss/postcss": "^4.3.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/node": "^22.10.0",
+    "@types/pg": "^8.11.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "eslint": "^9.30.0",
@@ -45,8 +46,7 @@
     "prisma": "^7.10.0",
     "tailwindcss": "^4.3.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.7.0",
-    "@types/pg": "^8.11.0"
+    "typescript": "^5.7.0"
   },
   "engines": {
     "node": ">=22 <25"

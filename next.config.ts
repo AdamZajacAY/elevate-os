@@ -13,6 +13,10 @@ const csp = [
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
+  // Wtyczki (<object>, <embed>) nie sa potrzebne nigdzie — zamkniete na stale.
+  "object-src 'none'",
+  // Na produkcji kazde odwolanie po http jest podnoszone do https.
+  ...(isProd ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
 const nextConfig: NextConfig = {
@@ -27,6 +31,10 @@ const nextConfig: NextConfig = {
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          // Izolacja okna i zasobow: obca strona otwarta z naszej (i odwrotnie) nie dostaje
+          // uchwytu do okna, a nasze odpowiedzi nie daja sie osadzic na cudzych stronach.
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
           ...(isProd
             ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]
             : []),

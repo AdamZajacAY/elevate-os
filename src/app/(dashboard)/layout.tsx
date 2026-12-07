@@ -5,6 +5,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { ThemeScript } from "@/components/ThemeScript";
 import { topUpRecurringTasks } from "@/server/services/taskSeries";
 import { ensureDailyBackup } from "@/server/services/backup";
+import { ensureDailyRetention } from "@/server/services/gdpr";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
@@ -16,6 +17,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   after(() => topUpRecurringTasks().catch((err) => console.error("[serie] uzupelnienie nieudane", err)));
   // Kopia dzienna przy pierwszym ruchu dnia — tez po odpowiedzi.
   after(() => ensureDailyBackup().catch((err) => console.error("[backup] kopia dzienna nieudana", err)));
+  // Sprzatanie retencyjne (RODO) raz dziennie — plan free nie ma crona, ruch jest harmonogramem.
+  after(() => ensureDailyRetention().catch((err) => console.error("[rodo] sprzątanie nieudane", err)));
 
   return (
     // Menu przyklejone do lewej krawedzi ekranu, tresc wysrodkowana w reszcie —

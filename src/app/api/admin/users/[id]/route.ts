@@ -4,6 +4,7 @@ import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { userUpdateSchema } from "@/server/validators/schemas";
 import { audit } from "@/server/services/audit";
 import { revokeAuthTokens } from "@/server/services/authTokens";
+import { revokeSessions } from "@/server/session";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -47,9 +48,12 @@ export const PATCH = withAuth<Ctx>("admin", async (user, req, ctx) => {
   });
 
   if (password) {
-    // Haslo ustawione recznie zamyka wczesniej wyslane linki do zmiany hasla
-    // i zdejmuje blokade po nieudanych probach logowania.
+    // Haslo ustawione recznie zamyka wczesniej wyslane linki (do hasla i do logowania),
+    // wylogowuje wszystkie sesje konta — takze ewentualnie przejete — i zdejmuje
+    // blokade po nieudanych probach logowania.
     await revokeAuthTokens(id, "PASSWORD_RESET");
+    await revokeAuthTokens(id, "MAGIC_LINK");
+    await revokeSessions(id);
     await prisma.loginAttempt.deleteMany({ where: { email: updated.email, success: false } });
   }
 

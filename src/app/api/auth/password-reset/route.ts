@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ok, fail } from "@/server/api";
 import { audit } from "@/server/services/audit";
-import { consumeAuthToken } from "@/server/services/authTokens";
+import { consumeAuthToken, revokeAuthTokens } from "@/server/services/authTokens";
 
 const schema = z.object({
   token: z.string().min(1).max(200),
@@ -24,10 +24,16 @@ export async function POST(req: Request) {
   const user = await consumeAuthToken(parsed.data.token, "PASSWORD_RESET");
   if (!user) return fail(410, "Link wygasł albo został już użyty. Poproś administratora o nowy.");
 
+  // Nowe haslo wylogowuje wszystkie dotychczasowe sesje — reset hasla to czesto
+  // reakcja na podejrzenie przejecia konta, a sesja (JWT) zyje bez tego do 12 godzin.
   await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash: await bcrypt.hash(parsed.data.password, 12) },
+    data: {
+      passwordHash: await bcrypt.hash(parsed.data.password, 12),
+      sessionsValidAfter: new Date(),
+    },
   });
+  await revokeAuthTokens(user.id, "MAGIC_LINK");
   // Nowe haslo zdejmuje blokade po nieudanych probach — inaczej osoba, ktora
   // wlasnie odzyskala dostep, czekalaby jeszcze kwadrans na pierwsze logowanie.
   await prisma.loginAttempt.deleteMany({ where: { email: user.email, success: false } });

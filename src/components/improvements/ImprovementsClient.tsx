@@ -15,6 +15,7 @@ import {
 import { formatDate } from "@/lib/format";
 import { PreferencesPanel } from "@/components/improvements/PreferencesPanel";
 import { GoogleCalendarPanel } from "@/components/improvements/GoogleCalendarPanel";
+import { PrivacyPanel } from "@/components/improvements/PrivacyPanel";
 
 type Improvement = {
   id: string;
@@ -178,6 +179,7 @@ export function ImprovementsClient({
 
         <div className="space-y-5">
           <PreferencesPanel preferences={preferences} />
+          <PrivacyPanel />
           <GoogleCalendarPanel />
         </div>
       </div>

@@ -45,6 +45,12 @@ model User {
   /// wiec feed autoryzuje sie tokenem w adresie. Odwolywalny przez wygenerowanie nowego.
   calendarToken String? @unique
 
+  /// Sesje zalogowane przed ta chwila sa niewazne. Sesja to podpisany JWT bez stanu w bazie,
+  /// wiec bez tego pola zmiana hasla nie wylogowywala nikogo, kto juz byl w srodku
+  /// (np. z przejetym ciasteczkiem) — do 12 godzin. Ustawiane przy zmianie hasla
+  /// i przez "Wyloguj na wszystkich urzadzeniach".
+  sessionsValidAfter DateTime?
+
   /// Znacznik anonimizacji (RODO art. 17). Konto z historia pracy nie jest kasowane —
   /// dane osobowe sa zastepowane, a wpisy czasu i autorstwo zostaja dla rozliczen.
   anonymizedAt DateTime?
@@ -601,6 +607,9 @@ model ExternalExpert {
   rating       Int?
   notes        String?
   isActive     Boolean  @default(true)
+  /// Znacznik anonimizacji (RODO art. 17) — ekspert to osoba fizyczna, czesto
+  /// jednoosobowa dzialalnosc. Przypisania do projektow zostaja dla rozliczen.
+  anonymizedAt DateTime?
   /// Opcjonalne konto w systemie — ekspert widzi wtedy wylacznie swoje zadania
   userId       String?  @unique
   user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)

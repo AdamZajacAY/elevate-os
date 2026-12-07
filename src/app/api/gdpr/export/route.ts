@@ -1,6 +1,12 @@
 import { withAuth, fail } from "@/server/api";
 import { isAdmin } from "@/lib/rbac";
-import { exportUserData, exportClientData, logGdprRequest } from "@/server/services/gdpr";
+import {
+  exportClientData,
+  exportContactData,
+  exportExpertData,
+  exportUserData,
+  logGdprRequest,
+} from "@/server/services/gdpr";
 import { audit } from "@/server/services/audit";
 
 /**
@@ -48,6 +54,41 @@ export const GET = withAuth("dashboard", async (user, req) => {
     });
     await audit(user.id, "GDPR_EXPORT", "client", id);
     return jsonAttachment(data, `elevate-dane-klienta-${id.slice(0, 8)}.json`);
+  }
+
+  // Osoba kontaktowa klienta — tylko jej dane, bez wspolpracownikow z tej samej firmy.
+  if (subject === "CONTACT") {
+    if (!isAdmin(user.role)) return fail(403, "Dane kontaktu wydaje Administrator");
+
+    const data = await exportContactData(id);
+    if (!data) return fail(404, "Kontakt nie istnieje");
+
+    await logGdprRequest({
+      kind: "EXPORT",
+      subjectType: "CONTACT",
+      subjectId: id,
+      subjectLabel: `${data.kontakt.fullName} (${data.kontakt.client.name})`,
+      requestedById: user.id,
+    });
+    await audit(user.id, "GDPR_EXPORT", "contact", id);
+    return jsonAttachment(data, `elevate-dane-kontaktu-${id.slice(0, 8)}.json`);
+  }
+
+  if (subject === "EXPERT") {
+    if (!isAdmin(user.role)) return fail(403, "Dane eksperta wydaje Administrator");
+
+    const data = await exportExpertData(id);
+    if (!data) return fail(404, "Ekspert nie istnieje");
+
+    await logGdprRequest({
+      kind: "EXPORT",
+      subjectType: "EXPERT",
+      subjectId: id,
+      subjectLabel: data.ekspert.fullName,
+      requestedById: user.id,
+    });
+    await audit(user.id, "GDPR_EXPORT", "expert", id);
+    return jsonAttachment(data, `elevate-dane-eksperta-${id.slice(0, 8)}.json`);
   }
 
   return fail(422, "Nieznany rodzaj podmiotu");
