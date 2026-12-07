@@ -157,6 +157,19 @@ export const CLIENT_STATUS_LABEL: Record<ClientStatus, string> = {
   UTRACONY: "Utracony",
 };
 
+/**
+ * Stan formalnosci z klientem — umowa i NDA. W bazie null = jeszcze nikt nie
+ * ustawil (klienci sprzed wprowadzenia pol). Zmienia opiekun klienta albo Administrator.
+ */
+export const AGREEMENT_STATUSES = ["TAK", "NIE", "W_TRAKCIE"] as const;
+export type AgreementStatus = (typeof AGREEMENT_STATUSES)[number];
+
+export const AGREEMENT_STATUS_LABEL: Record<AgreementStatus, string> = {
+  TAK: "Tak",
+  NIE: "Nie",
+  W_TRAKCIE: "W trakcie",
+};
+
 export const CLIENT_SEGMENTS = ["STRATEGICZNY", "KLUCZOWY", "STANDARDOWY", "JEDNORAZOWY"] as const;
 export type ClientSegment = (typeof CLIENT_SEGMENTS)[number];
 

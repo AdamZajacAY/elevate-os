@@ -12,6 +12,7 @@ import {
   TASK_KINDS,
   CLIENT_STATUSES,
   CLIENT_SEGMENTS,
+  AGREEMENT_STATUSES,
   OPPORTUNITY_STAGES,
   IMPROVEMENT_STATUSES,
   PROJECT_MEMBER_ROLES,
@@ -355,7 +356,19 @@ export const clientCreateSchema = z.object({
   status: clientFields.status.default("PROSPEKT"),
 });
 
-export const clientUpdateSchema = nonEmptyPatch(z.object(clientFields).partial());
+/**
+ * Umowa i NDA sa tylko w schemacie edycji: przy zakladaniu klienta nie ma jeszcze
+ * opiekuna, ktory moglby je potwierdzic. Kto moze je zmienic — trasa PATCH.
+ */
+export const clientUpdateSchema = nonEmptyPatch(
+  z
+    .object({
+      ...clientFields,
+      contractStatus: z.enum(AGREEMENT_STATUSES),
+      ndaStatus: z.enum(AGREEMENT_STATUSES),
+    })
+    .partial(),
+);
 
 const contactFields = {
   fullName: z.string().trim().min(2).max(160),

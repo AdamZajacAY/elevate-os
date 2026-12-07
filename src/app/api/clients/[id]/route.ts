@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { clientUpdateSchema } from "@/server/validators/schemas";
 import { redactMany } from "@/lib/redact";
-import { isAdmin } from "@/lib/rbac";
+import { isAdmin, canEditClientAgreements } from "@/lib/rbac";
 import { audit } from "@/server/services/audit";
 import { activeUserIds } from "@/server/services/tasks";
 
@@ -54,12 +54,23 @@ export const PATCH = withAuth<Ctx>("crm", async (user, req, ctx) => {
     });
     if (duplicate) return fail(409, `Klient o tym NIP już istnieje: ${duplicate.name}`);
   }
-  // Sprawdzamy tylko zmiane opiekuna — klient z opiekunem, ktory odszedl, musi dac
-  // sie edytowac bez wymuszania od razu nowego opiekuna.
-  if (data.ownerId) {
+  const touchesAgreements = data.contractStatus !== undefined || data.ndaStatus !== undefined;
+  if (data.ownerId || touchesAgreements) {
     const current = await prisma.client.findUnique({ where: { id }, select: { ownerId: true } });
     if (!current) return fail(404, "Klient nie istnieje");
-    if (data.ownerId !== current.ownerId && !(await activeUserIds([data.ownerId])).has(data.ownerId)) {
+
+    // Umowe i NDA potwierdza opiekun albo Administrator. Liczy sie opiekun sprzed
+    // tego zadania — inaczej wystarczyloby w jednym PATCH wpisac siebie jako opiekuna.
+    if (touchesAgreements && !canEditClientAgreements(user.role, user.id, current.ownerId)) {
+      return fail(403, "Status umowy i NDA zmienia opiekun klienta albo Administrator");
+    }
+    // Sprawdzamy tylko zmiane opiekuna — klient z opiekunem, ktory odszedl, musi dac
+    // sie edytowac bez wymuszania od razu nowego opiekuna.
+    if (
+      data.ownerId &&
+      data.ownerId !== current.ownerId &&
+      !(await activeUserIds([data.ownerId])).has(data.ownerId)
+    ) {
       return fail(422, "Opiekun musi być aktywnym użytkownikiem");
     }
   }

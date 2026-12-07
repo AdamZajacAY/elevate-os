@@ -195,6 +195,12 @@ model Client {
   ownerId       String?
   owner         User?     @relation("ClientOwner", fields: [ownerId], references: [id], onDelete: SetNull)
 
+  /// Umowa z klientem: TAK | NIE | W_TRAKCIE; null = nieustalone.
+  /// Zmienia wylacznie opiekun klienta albo Administrator.
+  contractStatus String?
+  /// NDA z klientem: TAK | NIE | W_TRAKCIE; null = nieustalone. Uprawnienia jak wyzej.
+  ndaStatus      String?
+
   /// Do kiedy wolno przetwarzac dane tego klienta (RODO art. 5 ust. 1 lit. e).
   /// Wyliczane przy zamknieciu ostatniego projektu; null = okres jeszcze nie ruszyl.
   retentionUntil DateTime?

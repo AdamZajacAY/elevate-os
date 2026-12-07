@@ -53,6 +53,18 @@ export function isAdmin(role: Role): boolean {
 }
 
 /**
+ * Status umowy i NDA klienta potwierdza osoba, ktora prowadzi relacje — opiekun
+ * klienta — albo Administrator. Pozostali z dostepem do CRM widza go tylko do odczytu.
+ */
+export function canEditClientAgreements(
+  role: Role,
+  userId: string,
+  clientOwnerId: string | null,
+): boolean {
+  return isAdmin(role) || (clientOwnerId !== null && clientOwnerId === userId);
+}
+
+/**
  * Zapis na karcie projektu. Partner ma pelny odczyt portfela, ale zapis
  * tylko na projektach, ktorych jest opiekunem (spec 06).
  */

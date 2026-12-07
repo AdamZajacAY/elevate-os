@@ -163,6 +163,18 @@ Przeliczany po każdej zmianie zadania, terminu projektu i ryzyka.
   Ponowna konwersja tej samej szansy kończy się `409`.
 - Karta klienta z pełną historią współpracy: kontakty, szanse, wszystkie projekty w czasie.
 
+### Umowa i NDA na karcie klienta — poza specyfikacją v1.0 (grudzień 2026)
+Dwa statusy w nagłówku karty klienta: **Umowa** i **NDA**, każdy Tak / Nie / W trakcie
+(`Client.contractStatus`, `Client.ndaStatus`, migracja `11_umowa_nda`). Dotychczasowi klienci
+startują jako „nie ustalono” (null), a nie „Nie”, żeby nie udawać wiedzy, której system nie ma.
+
+Zmienić je może **opiekun klienta albo Administrator** (`canEditClientAgreements` w
+[`rbac.ts`](src/lib/rbac.ts)). Partner, który nie jest opiekunem, widzi statusy tylko do
+odczytu. Trasa `PATCH /api/clients/[id]` odrzuca zmianę z kodem 403, także gdy ktoś w tym
+samym żądaniu próbuje wpisać siebie jako opiekuna — liczy się opiekun sprzed zmiany. Statusy
+są poza formularzem „Edytuj”, więc edycja pozostałych danych klienta działa dla każdego
+z dostępem do CRM jak dotąd.
+
 ### Zadania sprzedażowe w CRM — poza specyfikacją v1.0 (listopad 2026)
 Zadanie należy do **projektu albo klienta** (opcjonalnie konkretnej szansy) — pilnuje tego
 ograniczenie `CHECK` w migracji `5_zadania_crm`, bo Prisma nie wyraża go w schemacie. To ten sam

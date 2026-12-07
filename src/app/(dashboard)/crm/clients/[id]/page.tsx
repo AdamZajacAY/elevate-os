@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/server/session";
-import { canSeeFinancials, isAdmin } from "@/lib/rbac";
+import { canSeeFinancials, canEditClientAgreements, isAdmin } from "@/lib/rbac";
 import { Card, CardHeader, StatTile, RedactedValue } from "@/components/ui/Card";
 import { Pill, ragTone } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -10,6 +10,7 @@ import { ClientContacts } from "@/components/crm/ClientContacts";
 import { MeetingNotes } from "@/components/projects/MeetingNotes";
 import { EditClientButton } from "@/components/crm/EditClientButton";
 import { ClientTasks } from "@/components/crm/ClientTasks";
+import { ClientAgreements } from "@/components/crm/ClientAgreements";
 import { selfServiceCrmAssignees, isOverdue } from "@/lib/tasks";
 import {
   CLIENT_SEGMENT_LABEL,
@@ -146,6 +147,14 @@ export default async function ClientDetailPage({
                 : "brak"}
             </span>
           </p>
+          {/* key: po zmianie przez kogos innego odswiezenie strony podmienia stan kontrolki */}
+          <ClientAgreements
+            key={`${client.contractStatus}|${client.ndaStatus}`}
+            clientId={client.id}
+            contractStatus={client.contractStatus}
+            ndaStatus={client.ndaStatus}
+            canEdit={canEditClientAgreements(user.role, user.id, client.ownerId)}
+          />
         </div>
         <div className="flex shrink-0 items-center gap-2.5">
           <EditClientButton
