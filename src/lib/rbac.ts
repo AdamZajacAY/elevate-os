@@ -24,7 +24,9 @@ const READ_ACCESS: Record<ModuleKey, Role[]> = {
   projects: ["ADMIN", "PARTNER", "CONSULTANT"],
   tasks: ["ADMIN", "PARTNER", "CONSULTANT"],
   gantt: ["ADMIN", "PARTNER", "CONSULTANT"],
-  crm: ["ADMIN", "PARTNER"],
+  // Konsultant prowadzi w CRM wylacznie swoich klientow i swoje szanse —
+  // zakres zaweza `clientScopeWhere` / `opportunityScopeWhere` ponizej.
+  crm: ["ADMIN", "PARTNER", "CONSULTANT"],
   // Cele i KPI pokazuja wartosci sprzedazy, marze i LTV — te same role co Finanse.
   // Otwarcie modulu dla konsultanta wymagaloby redakcji wskaznikow pienieznych.
   kpi: ["ADMIN", "PARTNER"],
@@ -50,6 +52,83 @@ export function canSeeFinancials(role: Role): boolean {
 /** Zarzadzanie platforma: konta, role, slowniki, kopie zapasowe. */
 export function isAdmin(role: Role): boolean {
   return role === "ADMIN";
+}
+
+// ── CRM: zakres konsultanta ─────────────────────────────────────────────────
+
+/**
+ * Pelny CRM — cala kartoteka i caly pipeline. Konsultant ma CRM zawezony do
+ * swojej sprzedazy: klientow, ktorych jest opiekunem, i szans, ktore prowadzi.
+ */
+export function hasFullCrm(role: Role): boolean {
+  return role === "ADMIN" || role === "PARTNER";
+}
+
+/**
+ * Klienci w zakresie roli. Konsultant widzi klientow, ktorych jest opiekunem,
+ * oraz tych, u ktorych prowadzi szanse — bez tego szansa przydzielona mu przez
+ * Partnera przy cudzym kliencie prowadzilaby do karty, ktorej nie moze otworzyc.
+ */
+export function clientScopeWhere(role: Role, userId: string) {
+  if (hasFullCrm(role)) return {};
+  return { OR: [{ ownerId: userId }, { opportunities: { some: { ownerId: userId } } }] };
+}
+
+/** Szanse w zakresie roli: konsultant — swoje i wszystkie przy swoich klientach. */
+export function opportunityScopeWhere(role: Role, userId: string) {
+  if (hasFullCrm(role)) return {};
+  return { OR: [{ ownerId: userId }, { client: { ownerId: userId } }] };
+}
+
+/**
+ * Edycja klienta: dane, kontakty, zadania ogolne przy kliencie. Konsultant —
+ * tylko jako opiekun. Klient widoczny przez sama szanse zostaje do odczytu.
+ */
+export function canManageClient(
+  role: Role,
+  userId: string,
+  client: { ownerId: string | null },
+): boolean {
+  return hasFullCrm(role) || (client.ownerId !== null && client.ownerId === userId);
+}
+
+/**
+ * Prowadzenie szansy: etap, edycja, rozstrzygniecie, zadania. Konsultant —
+ * gdy prowadzi szanse albo jest opiekunem klienta. Ta sama regula co zakres,
+ * wiec konsultant prowadzi kazda szanse, ktora widzi.
+ */
+export function canManageOpportunity(
+  role: Role,
+  userId: string,
+  opportunity: { ownerId: string | null; client: { ownerId: string | null } },
+): boolean {
+  return (
+    hasFullCrm(role) ||
+    opportunity.ownerId === userId ||
+    (opportunity.client.ownerId !== null && opportunity.client.ownerId === userId)
+  );
+}
+
+/**
+ * Wartosc szansy. Role finansowe widza kazda; konsultant — szanse, ktore prowadzi,
+ * bo bez wyceny nie poprowadzi oferty. Budzety, marze i wartosci projektow
+ * zostaja przed nim zredagowane jak dotad.
+ */
+export function canSeeOpportunityValue(
+  role: Role,
+  userId: string,
+  opportunity: { ownerId: string | null; client: { ownerId: string | null } },
+): boolean {
+  return canSeeFinancials(role) || canManageOpportunity(role, userId, opportunity);
+}
+
+/**
+ * Wskazanie opiekuna klienta albo szansy innego niz siebie. Konsultant zaklada
+ * klientow i szanse na siebie — przekazanie komus to decyzja Partnera albo
+ * Administratora (inaczej konsultant moglby tez "przejac" cudza szanse).
+ */
+export function canAssignCrmOwner(role: Role): boolean {
+  return hasFullCrm(role);
 }
 
 /**
@@ -109,9 +188,9 @@ export function projectScopeWhere(role: Role, userId: string) {
 
 /**
  * Fragment `where` zawezajacy zadania do zakresu roli. Zadanie ma projekt albo
- * klienta z CRM (spec CRM: zadania sprzedazowe), wiec zakres projektu nie wystarcza:
- * zadanie CRM konsultant widzi wylacznie jako wykonawca albo wspolpracownik —
- * modul CRM jest dla niego zamkniety.
+ * klienta z CRM (spec CRM: zadania sprzedazowe), wiec zakres projektu nie wystarcza.
+ * Zadanie CRM konsultant widzi jako wykonawca albo wspolpracownik oraz wszystkie
+ * przy swoich klientach i szansach — prowadzi te sprzedaz, wiec widzi cala jej prace.
  */
 export function taskScopeWhere(role: Role, userId: string) {
   if (canReadAllProjects(role)) return {};
@@ -120,6 +199,8 @@ export function taskScopeWhere(role: Role, userId: string) {
       { assigneeId: userId },
       { collaborators: { some: { userId } } },
       { project: projectScopeWhere(role, userId) },
+      { projectId: null, client: { ownerId: userId } },
+      { projectId: null, opportunity: { ownerId: userId } },
     ],
   };
 }

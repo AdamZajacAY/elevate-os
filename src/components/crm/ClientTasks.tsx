@@ -208,7 +208,9 @@ export function ClientTasks({
         }
       />
 
-      {/* Trzy przyciski w osobnym pasku, nie w naglowku — na telefonie sciskaly tytul karty. */}
+      {/* Trzy przyciski w osobnym pasku, nie w naglowku — na telefonie sciskaly tytul karty.
+          Bez prawa do zadan ogolnych i bez otwartej szansy nie ma gdzie zalozyc zadania. */}
+      {((context.allowGeneral ?? true) || context.opportunities.length > 0) && (
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">
         <span className="mr-1 font-mono text-[10.5px] uppercase tracking-wider text-muted">Dodaj</span>
         {(["TASK", "MEETING", "CALL"] as const).map((k) => (
@@ -226,6 +228,7 @@ export function ClientTasks({
           </button>
         ))}
       </div>
+      )}
 
       {error && (
         <p className="mx-3 mt-3 rounded-lg border border-crit bg-crit-soft px-3 py-2 text-[13px] text-crit">

@@ -1,5 +1,5 @@
 import type { Role } from "@/lib/domain";
-import { canSeeFinancials } from "@/lib/rbac";
+import { canSeeFinancials, canSeeOpportunityValue } from "@/lib/rbac";
 
 /**
  * Redakcja pol finansowych (spec 04).
@@ -33,6 +33,25 @@ export function redact<T extends Record<string, unknown>>(
     if (field in out) (out as Record<string, unknown>)[field] = null;
   }
   return out;
+}
+
+/**
+ * Szansa sprzedazowa — wartosc zalezy nie tylko od roli, ale i od tego, kto
+ * szanse prowadzi: konsultant widzi wycene szans, ktore prowadzi (swoich albo
+ * przy swoich klientach). Dlatego osobna funkcja z opiekunem klienta w argumencie,
+ * a nie `redact("opportunity", role, ...)`, ktore znaloby tylko role.
+ */
+export function redactOpportunity<T extends Record<string, unknown> & { ownerId: string | null }>(
+  role: Role,
+  userId: string,
+  opportunity: T,
+  clientOwnerId: string | null,
+): T {
+  const visible = canSeeOpportunityValue(role, userId, {
+    ownerId: opportunity.ownerId,
+    client: { ownerId: clientOwnerId },
+  });
+  return visible ? opportunity : { ...opportunity, value: null };
 }
 
 /** Wersja dla list. */

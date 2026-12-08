@@ -48,10 +48,12 @@ export function ClientList({
   clients,
   owners,
   currentUserId,
+  canAssignOwner,
 }: {
   clients: ClientRow[];
   owners: { id: string; fullName: string }[];
   currentUserId: string;
+  canAssignOwner: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
@@ -200,6 +202,7 @@ export function ClientList({
         <ClientDialog
           owners={owners}
           currentUserId={currentUserId}
+          canAssignOwner={canAssignOwner}
           onClose={() => setDialogOpen(false)}
           onSaved={() => {
             setDialogOpen(false);

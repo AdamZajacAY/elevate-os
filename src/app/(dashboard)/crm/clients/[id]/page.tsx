@@ -2,7 +2,19 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/server/session";
-import { canSeeFinancials, canEditClientAgreements, isAdmin } from "@/lib/rbac";
+import {
+  canAssignCrmOwner,
+  canEditClientAgreements,
+  canManageClient,
+  canSeeFinancials,
+  canSeeOpportunityValue,
+  clientScopeWhere,
+  hasFullCrm,
+  isAdmin,
+  opportunityScopeWhere,
+  projectScopeWhere,
+  taskScopeWhere,
+} from "@/lib/rbac";
 import { Card, CardHeader, StatTile, RedactedValue } from "@/components/ui/Card";
 import { Pill, ragTone } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -33,18 +45,22 @@ export default async function ClientDetailPage({
   const user = await requireModule("crm");
   const { id } = await params;
 
-  const client = await prisma.client.findUnique({
-    where: { id },
+  // Konsultant otwiera tylko swoich klientow i tych, u ktorych prowadzi szanse;
+  // przy nich widzi szanse, zadania i projekty ze swojego zakresu.
+  const client = await prisma.client.findFirst({
+    where: { id, ...clientScopeWhere(user.role, user.id) },
     include: {
       contacts: { orderBy: [{ isPrimary: "desc" }, { fullName: "asc" }] },
-      projects: { orderBy: { createdAt: "desc" } },
+      projects: { where: projectScopeWhere(user.role, user.id), orderBy: { createdAt: "desc" } },
       owner: { select: { id: true, fullName: true, isActive: true } },
       opportunities: {
+        where: opportunityScopeWhere(user.role, user.id),
         include: { owner: { select: { fullName: true } } },
         orderBy: { createdAt: "desc" },
       },
-      // Zadania sprzedazowe — klienta ogolnie i wszystkich jego szans.
+      // Zadania sprzedazowe — klienta ogolnie i wszystkich jego szans (w zakresie roli).
       tasks: {
+        where: taskScopeWhere(user.role, user.id),
         select: {
           id: true,
           code: true,
@@ -76,6 +92,10 @@ export default async function ClientDetailPage({
         orderBy: [{ dueDate: "asc" }, { createdAt: "asc" }],
       },
       meetingNotes: {
+        // Konsultant przy cudzym kliencie (widocznym przez swoja szanse) — tylko wlasne notatki.
+        where: hasFullCrm(user.role)
+          ? {}
+          : { OR: [{ authorId: user.id }, { client: { ownerId: user.id } }] },
         include: {
           author: { select: { fullName: true } },
           items: {
@@ -96,13 +116,17 @@ export default async function ClientDetailPage({
       orderBy: { fullName: "asc" },
     }),
     prisma.project.findMany({
-      where: { status: { not: "CLOSED" } },
+      where: { status: { not: "CLOSED" }, ...projectScopeWhere(user.role, user.id) },
       select: { id: true, code: true, name: true },
       orderBy: { code: "asc" },
     }),
   ]);
 
   const showMoney = canSeeFinancials(user.role);
+  const canManage = canManageClient(user.role, user.id, client);
+  // Wycena szansy: role finansowe zawsze, konsultant przy szansach, ktore prowadzi.
+  const seesValue = (o: { ownerId: string | null }) =>
+    canSeeOpportunityValue(user.role, user.id, { ownerId: o.ownerId, client: { ownerId: client.ownerId } });
   const activeIds = new Set(teamMembers.map((m) => m.id));
   // Zadanie z notatki: bez uprawnien administratora — siebie albo opiekuna klienta.
   const crmAssigneeIds = isAdmin(user.role)
@@ -120,7 +144,8 @@ export default async function ClientDetailPage({
   const openOpportunities = client.opportunities.filter((o) => o.status === "OPEN");
   // Wartosc dotychczasowej wspolpracy — suma umow wszystkich projektow klienta.
   const lifetimeValue = client.projects.reduce((sum, p) => sum + (p.contractValue ?? 0), 0);
-  const pipelineValue = openOpportunities.reduce((sum, o) => sum + (o.value ?? 0), 0);
+  const pipelineValue = openOpportunities.reduce((sum, o) => sum + (seesValue(o) ? (o.value ?? 0) : 0), 0);
+  const showPipelineValue = showMoney || openOpportunities.every(seesValue);
 
   return (
     <div className="space-y-6">
@@ -157,6 +182,7 @@ export default async function ClientDetailPage({
           />
         </div>
         <div className="flex shrink-0 items-center gap-2.5">
+          {canManage && (
           <EditClientButton
             client={{
               id: client.id,
@@ -172,7 +198,9 @@ export default async function ClientDetailPage({
             }}
             owners={teamMembers}
             currentUserId={user.id}
+            canAssignOwner={canAssignCrmOwner(user.role)}
           />
+          )}
           <Link
             href="/crm"
             className="rounded-lg border border-border px-3.5 py-1.5 text-[13px] font-semibold text-ink-soft hover:bg-surface-2"
@@ -194,13 +222,13 @@ export default async function ClientDetailPage({
           label="Pipeline"
           hint="otwarte szanse"
           tone="accent"
-          value={showMoney ? (formatMoney(pipelineValue) ?? "—") : <RedactedValue />}
+          value={showPipelineValue ? (formatMoney(pipelineValue) ?? "—") : <RedactedValue />}
         />
       </div>
 
       {/* minmax(0,1fr): bez tego kolumna na telefonie rosla do szerokosci najdluzszego maila */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <ClientContacts clientId={client.id} contacts={client.contacts} />
+        <ClientContacts clientId={client.id} contacts={client.contacts} canEdit={canManage} />
 
         <Card>
           <CardHeader
@@ -232,7 +260,7 @@ export default async function ClientDetailPage({
                     <div className="mt-0.5 flex items-center justify-between text-[11.5px] text-muted">
                       <span>{labelOf(OPPORTUNITY_STAGE_LABEL, o.stage)}</span>
                       <span className="font-mono">
-                        {showMoney ? (formatMoney(o.value) ?? "—") : "——"} · {o.probability}%
+                        {seesValue(o) ? (formatMoney(o.value) ?? "—") : "——"} · {o.probability}%
                       </span>
                     </div>
                     {(() => {
@@ -291,6 +319,8 @@ export default async function ClientDetailPage({
           clientId: client.id,
           clientName: client.name,
           clientOwnerId: client.ownerId,
+          // Konsultant przy cudzym kliencie zaklada zadania tylko przy swojej szansie.
+          allowGeneral: canManage,
           // Zadanie zaklada sie przy otwartej sprzedazy — zamknieta szansa ma juz swoj wynik.
           opportunities: openOpportunities.map((o) => ({
             id: o.id,

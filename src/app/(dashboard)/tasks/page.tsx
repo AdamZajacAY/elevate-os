@@ -1,6 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/server/session";
-import { canRead, projectScopeWhere, taskScopeWhere } from "@/lib/rbac";
+import {
+  canRead,
+  clientScopeWhere,
+  hasFullCrm,
+  projectScopeWhere,
+  taskScopeWhere,
+} from "@/lib/rbac";
 import { TasksView } from "@/components/TasksView";
 import { CRM_FILTER } from "@/lib/tasks";
 import { TASK_KINDS } from "@/lib/domain";
@@ -22,6 +28,18 @@ export default async function TasksPage({
   const scope = taskScopeWhere(user.role, user.id);
   const contextFilter =
     projekt === CRM_FILTER ? { projectId: null } : projekt ? { projectId: projekt } : {};
+
+  // Linki do kart klientow: pelny CRM — wszystkie; konsultant — tylko klienci z jego zakresu.
+  const clientLinks: boolean | string[] = !canRead(user.role, "crm")
+    ? false
+    : hasFullCrm(user.role)
+      ? true
+      : (
+          await prisma.client.findMany({
+            where: clientScopeWhere(user.role, user.id),
+            select: { id: true },
+          })
+        ).map((c) => c.id);
 
   const [tasks, projects, assignees] = await Promise.all([
     prisma.task.findMany({
@@ -111,7 +129,7 @@ export default async function TasksPage({
       projects={projects}
       assignees={assignees}
       currentUserId={user.id}
-      canOpenClients={canRead(user.role, "crm")}
+      canOpenClients={clientLinks}
       initialView={view}
       initialProjectId={projekt ?? ""}
       initialKind={rodzaj && (TASK_KINDS as readonly string[]).includes(rodzaj) ? rodzaj : ""}

@@ -231,7 +231,9 @@ jest potrzebna.
   Administratora danych. Potrzebuje pisemnego upoważnienia i zobowiązania do zachowania
   poufności, także po zakończeniu współpracy — także współpracownik B2B i ekspert
   z kontem.
-- Zakres upoważnienia wyznacza rola w systemie ([`rbac.ts`](src/lib/rbac.ts)).
+- Zakres upoważnienia wyznacza rola w systemie ([`rbac.ts`](src/lib/rbac.ts)). Od grudnia
+  2026 konsultant ma CRM zawężony do swoich klientów i szans. Przetwarza tam dane osób
+  kontaktowych tych klientów, więc upoważnienie konsultanta musi obejmować CRM.
   Aktualna lista upoważnionych = lista aktywnych kont w Administracja → Konta i role.
 - **Odejście z firmy, tego samego dnia:** dezaktywacja konta w ELEVATE OS i usunięcie
   albo zawieszenie konta Google Workspace. Samo usunięcie konta Workspace nie wystarcza —

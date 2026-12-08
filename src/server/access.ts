@@ -1,6 +1,14 @@
 import { prisma } from "@/lib/prisma";
 import type { Role } from "@/lib/domain";
-import { canReadAllProjects, isAdmin, projectScopeWhere, taskScopeWhere } from "@/lib/rbac";
+import {
+  canManageClient,
+  canManageOpportunity,
+  canReadAllProjects,
+  clientScopeWhere,
+  isAdmin,
+  projectScopeWhere,
+  taskScopeWhere,
+} from "@/lib/rbac";
 
 /**
  * Sprawdzenia dostepu do konkretnego rekordu.
@@ -67,6 +75,8 @@ export const TASK_ACCESS_SELECT = {
   createdById: true,
   completedAt: true,
   project: { select: { ownerId: true } },
+  client: { select: { ownerId: true } },
+  opportunity: { select: { ownerId: true } },
   collaborators: { select: { userId: true } },
 } as const;
 
@@ -75,6 +85,8 @@ type TaskAccessFields = {
   assigneeId: string | null;
   createdById: string | null;
   project: { ownerId: string | null } | null;
+  client: { ownerId: string | null } | null;
+  opportunity: { ownerId: string | null } | null;
   collaborators: { userId: string }[];
 };
 
@@ -83,7 +95,8 @@ type TaskAccessFields = {
  * API i interfejsu — przycisk pokazany na ekranie ma te sama regule co trasa.
  *
  *  - zapis (tresc, status, termin): pelny odczyt portfela, wykonawca,
- *    wspolpracownik, autor, opiekun projektu;
+ *    wspolpracownik, autor, opiekun projektu, a w CRM opiekun klienta albo
+ *    szansy — prowadzi te sprzedaz, wiec domyka tez prace innych przy niej;
  *  - zmiana wykonawcy: w zadaniu sprzedazowym (CRM) wylacznie Administrator —
  *    zadanie trafia automatycznie do opiekuna klienta/szansy albo autora,
  *    a przesuniecie odpowiedzialnosci to decyzja administracyjna. W zadaniu
@@ -99,9 +112,11 @@ export function taskPermissions(userId: string, role: Role, task: TaskAccessFiel
   const isCreator = task.createdById !== null && task.createdById === userId;
   const isProjectOwner = !!task.project && task.project.ownerId === userId;
   const crm = task.projectId === null;
+  const isSalesOwner =
+    crm && (task.client?.ownerId === userId || task.opportunity?.ownerId === userId);
 
   return {
-    canWrite: all || isAssignee || isCollaborator || isCreator || isProjectOwner,
+    canWrite: all || isAssignee || isCollaborator || isCreator || isProjectOwner || isSalesOwner,
     canReassign: crm ? isAdmin(role) : all || isAssignee || isProjectOwner,
     canManageCollaborators: all || isAssignee || isCreator || isProjectOwner,
     canDelete: isAdmin(role) || (crm ? isCreator : isProjectOwner),
@@ -110,9 +125,41 @@ export function taskPermissions(userId: string, role: Role, task: TaskAccessFiel
 
 export type TaskPermissions = ReturnType<typeof taskPermissions>;
 
-/** Czy uzytkownik widzi klienta — CRM jest modulem ADMIN/PARTNER, wiec sama rola decyduje. */
-export async function canViewClient(role: Role, clientId: string): Promise<boolean> {
-  if (!canReadAllProjects(role)) return false;
-  const client = await prisma.client.findUnique({ where: { id: clientId }, select: { id: true } });
+/**
+ * Czy uzytkownik widzi klienta. Partner i Administrator — kazdego; konsultant —
+ * swoich i tych, u ktorych prowadzi szanse (`clientScopeWhere`).
+ */
+export async function canViewClient(userId: string, role: Role, clientId: string): Promise<boolean> {
+  const client = await prisma.client.findFirst({
+    where: { id: clientId, ...clientScopeWhere(role, userId) },
+    select: { id: true },
+  });
   return !!client;
+}
+
+/**
+ * Dostep do klienta w jednym zapytaniu: `null` gdy klienta nie ma albo jest poza
+ * zakresem (trasa odpowiada wtedy 404 — nie zdradza, ze cudzy klient istnieje).
+ */
+export async function clientAccess(
+  userId: string,
+  role: Role,
+  clientId: string,
+): Promise<{ ownerId: string | null; canManage: boolean } | null> {
+  const client = await prisma.client.findFirst({
+    where: { id: clientId, ...clientScopeWhere(role, userId) },
+    select: { ownerId: true },
+  });
+  if (!client) return null;
+  return { ownerId: client.ownerId, canManage: canManageClient(role, userId, client) };
+}
+
+/** Dostep do szansy — jak `clientAccess`: `null` = nie istnieje albo poza zakresem. */
+export async function opportunityAccess(userId: string, role: Role, opportunityId: string) {
+  const opportunity = await prisma.opportunity.findUnique({
+    where: { id: opportunityId },
+    select: { ownerId: true, clientId: true, client: { select: { ownerId: true } } },
+  });
+  if (!opportunity || !canManageOpportunity(role, userId, opportunity)) return null;
+  return opportunity;
 }

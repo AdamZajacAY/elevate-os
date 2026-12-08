@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { taskCreateSchema } from "@/server/validators/schemas";
-import { canRead, taskScopeWhere } from "@/lib/rbac";
+import { canRead, canManageClient, hasFullCrm, taskScopeWhere } from "@/lib/rbac";
 import { canManageTasksIn } from "@/server/access";
 import { nextCode } from "@/server/services/counter";
 import { refreshRag } from "@/server/services/rag";
@@ -18,7 +18,7 @@ import { audit } from "@/server/services/audit";
 import { extendSeries, recurrenceError, seriesCreateData } from "@/server/services/taskSeries";
 import { queueGooglePush } from "@/server/services/googleCalendar";
 import { occurrenceDay } from "@/lib/recurrence";
-import { isScheduledKind } from "@/lib/tasks";
+import { isScheduledKind, type CrmOwners } from "@/lib/tasks";
 
 export const GET = withAuth("tasks", async (user, req) => {
   const url = new URL(req.url);
@@ -77,15 +77,18 @@ export const POST = withAuth("tasks", async (user, req) => {
     context = { projectId: data.projectId, clientId: null, opportunityId: null };
     assigneeId = data.assigneeId ?? null;
   } else {
-    // Zadanie sprzedazowe — zaklada je ten, kto widzi CRM.
+    // Zadanie sprzedazowe — zaklada je ten, kto prowadzi te sprzedaz.
     if (!canRead(user.role, "crm")) {
-      return fail(403, "Zadania sprzedażowe zakłada Administrator albo Partner");
+      return fail(403, "Zadania sprzedażowe zakłada osoba z dostępem do CRM");
     }
     if (data.expertId || data.stageId) {
       return fail(422, "Zadanie sprzedażowe nie ma etapu projektu ani eksperta zewnętrznego");
     }
     const crm = await resolveCrmContext(data.clientId, data.opportunityId);
     if ("error" in crm) return fail(crm.status, crm.error);
+    if (!canCreateCrmTask(user, crm.owners, !!crm.opportunityId)) {
+      return fail(403, "Zadania zakładasz przy swoich klientach i szansach");
+    }
     context = { projectId: null, clientId: crm.clientId, opportunityId: crm.opportunityId };
 
     // Automatycznie: opiekun szansy, opiekun klienta, a bez nich — autor.
@@ -181,3 +184,18 @@ export const POST = withAuth("tasks", async (user, req) => {
   });
   return ok({ ...task, generatedOccurrences: generated.length }, 201);
 });
+
+/**
+ * Konsultant zaklada zadania sprzedazowe przy swoich klientach (zadanie ogolne
+ * klienta) i przy szansach, ktore prowadzi albo ktore wisza przy jego kliencie.
+ * Partner i Administrator — wszedzie.
+ */
+function canCreateCrmTask(
+  user: { id: string; role: Parameters<typeof hasFullCrm>[0] },
+  owners: CrmOwners,
+  atOpportunity: boolean,
+): boolean {
+  if (hasFullCrm(user.role)) return true;
+  if (canManageClient(user.role, user.id, { ownerId: owners.clientOwnerId ?? null })) return true;
+  return atOpportunity && owners.opportunityOwnerId === user.id;
+}

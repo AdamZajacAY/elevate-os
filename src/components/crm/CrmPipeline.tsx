@@ -63,6 +63,7 @@ export function CrmPipeline({
   currentUser,
   canConvert,
   canDelete,
+  canAssignOwner,
   showMoney,
 }: {
   opportunities: OpportunityRow[];
@@ -71,6 +72,7 @@ export function CrmPipeline({
   currentUser: { id: string; isAdmin: boolean };
   canConvert: boolean;
   canDelete: boolean;
+  canAssignOwner: boolean;
   showMoney: boolean;
 }) {
   const router = useRouter();
@@ -384,6 +386,7 @@ export function CrmPipeline({
           clients={clients}
           owners={owners}
           showMoney={showMoney}
+          canAssignOwner={canAssignOwner}
           onClose={() => setNewOpen(false)}
           onCreated={() => {
             setNewOpen(false);
@@ -397,6 +400,7 @@ export function CrmPipeline({
           clients={clients}
           owners={owners}
           showMoney={showMoney}
+          canAssignOwner={canAssignOwner}
           initial={editing}
           onClose={() => setEditing(null)}
           onCreated={() => {
@@ -412,6 +416,7 @@ export function CrmPipeline({
             clientId: addingTask.clientId,
             clientName: addingTask.clientName,
             clientOwnerId: addingTask.clientOwnerId,
+            allowGeneral: canAssignOwner || addingTask.clientOwnerId === currentUser.id,
             opportunities: [
               { id: addingTask.id, title: addingTask.title, ownerId: addingTask.ownerId },
             ],

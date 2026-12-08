@@ -34,6 +34,11 @@ export type CrmTaskContext = {
   opportunities: { id: string; title: string; ownerId: string | null }[];
   /** Kontakty klienta; bez nich okno pobiera je samo (np. z pipeline). */
   contacts?: ContactOption[];
+  /**
+   * Czy wolno zalozyc zadanie przy kliencie ogolnie (bez szansy). Konsultant przy
+   * cudzym kliencie — widocznym przez swoja szanse — zaklada zadania tylko przy niej.
+   */
+  allowGeneral?: boolean;
 };
 
 const TITLE_HINT: Record<string, string> = {
@@ -75,7 +80,10 @@ export function CrmTaskDialog({
   onClose: () => void;
   onCreated: () => void;
 }) {
-  const [opportunityId, setOpportunityId] = useState(defaultOpportunityId ?? "");
+  const allowGeneral = context.allowGeneral ?? true;
+  const [opportunityId, setOpportunityId] = useState(
+    defaultOpportunityId ?? (allowGeneral ? "" : (context.opportunities[0]?.id ?? "")),
+  );
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -215,7 +223,7 @@ export function CrmTaskDialog({
             onChange={(e) => setOpportunityId(e.target.value)}
             className={dialogField}
           >
-            <option value="">Klient ogólnie</option>
+            {allowGeneral && <option value="">Klient ogólnie</option>}
             {context.opportunities.length > 0 && (
               <optgroup label="Szansa sprzedażowa">
                 {context.opportunities.map((o) => (

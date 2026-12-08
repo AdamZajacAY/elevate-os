@@ -1,7 +1,8 @@
 import { prisma } from "@/lib/prisma";
 import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { opportunityCloseSchema } from "@/server/validators/schemas";
-import { redact } from "@/lib/redact";
+import { redactOpportunity } from "@/lib/redact";
+import { canManageOpportunity } from "@/lib/rbac";
 import { audit } from "@/server/services/audit";
 import { nextCodes } from "@/server/services/counter";
 import { instantiateChecklist } from "@/server/services/checklist";
@@ -35,7 +36,10 @@ export const POST = withAuth<Ctx>("crm", async (user, req, ctx) => {
     where: { id },
     include: { client: { select: { id: true, name: true, status: true, ownerId: true } } },
   });
-  if (!opportunity) return fail(404, "Szansa nie istnieje");
+  // Rozstrzyga ten, kto prowadzi szanse — konsultant swoje i przy swoich klientach.
+  if (!opportunity || !canManageOpportunity(user.role, user.id, opportunity)) {
+    return fail(404, "Szansa nie istnieje");
+  }
   if (opportunity.status !== "OPEN") {
     return fail(409, "Ta szansa jest już zamknięta");
   }
@@ -159,7 +163,7 @@ export const POST = withAuth<Ctx>("crm", async (user, req, ctx) => {
 
   const closed = await prisma.opportunity.findUniqueOrThrow({ where: { id } });
   return ok({
-    ...redact("opportunity", user.role, closed),
+    ...redactOpportunity(user.role, user.id, closed, opportunity.client.ownerId),
     createdProject: project,
   });
 });

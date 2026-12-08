@@ -9,10 +9,12 @@ export function EditClientButton({
   client,
   owners,
   currentUserId,
+  canAssignOwner,
 }: {
   client: ClientFormValues;
   owners: { id: string; fullName: string }[];
   currentUserId: string;
+  canAssignOwner: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -31,6 +33,7 @@ export function EditClientButton({
           client={client}
           owners={owners}
           currentUserId={currentUserId}
+          canAssignOwner={canAssignOwner}
           onClose={() => setOpen(false)}
           onSaved={() => {
             setOpen(false);

@@ -5,7 +5,7 @@ import { nextCode } from "@/server/services/counter";
 import { refreshRag } from "@/server/services/rag";
 import { audit } from "@/server/services/audit";
 import { canManageTasksIn } from "@/server/access";
-import { canRead } from "@/lib/rbac";
+import { canManageClient } from "@/lib/rbac";
 import {
   activeUserIds,
   notifyTaskPeople,
@@ -48,11 +48,12 @@ export const POST = withAuth<Ctx>("tasks", async (user, req, ctx) => {
     }
   } else {
     if (!item.note.clientId) return fail(422, "Wskaż projekt, do którego ma trafić zadanie");
-    if (!canRead(user.role, "crm")) {
-      return fail(403, "Zadania sprzedażowe zakłada Administrator albo Partner");
-    }
     const crm = await resolveCrmContext(item.note.clientId, null);
     if ("error" in crm) return fail(crm.status, crm.error);
+    // Zadanie ogolne przy kliencie — jak przy zakladaniu z karty klienta.
+    if (!canManageClient(user.role, user.id, { ownerId: crm.owners.clientOwnerId ?? null })) {
+      return fail(403, "Zadania sprzedażowe przy tym kliencie zakłada jego opiekun, Partner albo Administrator");
+    }
     // Puste pole "osoba odpowiedzialna" = automatycznie (opiekun klienta albo autor).
     const resolved = await resolveCrmAssignee(user, crm.owners, data.assigneeId ?? undefined);
     if ("error" in resolved) return fail(resolved.status, resolved.error);

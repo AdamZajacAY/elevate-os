@@ -183,8 +183,9 @@ jako „do uzupełnienia”.
 - **Lista Projekty** ma sekcję „Do uzupełnienia” niezależną od filtrów. Każda pozycja pokazuje,
   czego brakuje (`projectSetupGaps` w [`projectSetup.ts`](src/lib/projectSetup.ts)).
 - **Karta projektu** ma baner z danymi z CRM czytanymi na żywo: kto prowadził sprzedaż, kanał,
-  czynniki zakupu, komentarz, status umowy i NDA, a dla ról z CRM kontakt u klienta. Kontakt
-  nie jest kopiowany, a konsultant go nie widzi, bo nie ma dostępu do CRM.
+  czynniki zakupu, komentarz, status umowy i NDA, a kontakt u klienta dla osób, które tego
+  klienta widzą w CRM. Kontakt nie jest kopiowany; konsultant zobaczy go tylko przy swoim
+  kliencie.
 - **Flagę gasi przycisk „Uzupełnione”**, dostępny dla opiekuna projektu i Administratora.
   Samo wypełnienie pól jej nie gasi: niektóre projekty nie mają daty końca, a skład zespołu
   nie jest polem formularza.
@@ -205,6 +206,32 @@ samym żądaniu próbuje wpisać siebie jako opiekuna — liczy się opiekun spr
 są poza formularzem „Edytuj”, więc edycja pozostałych danych klienta działa dla każdego
 z dostępem do CRM jak dotąd.
 
+### CRM dla konsultanta — poza specyfikacją v1.0 (grudzień 2026)
+Konsultant ma moduł CRM, ale tylko **swoją sprzedaż**. Reguły są w
+[`rbac.ts`](src/lib/rbac.ts), sprawdzenia rekordów w [`access.ts`](src/server/access.ts).
+
+- **Widzi** klientów, których jest opiekunem, oraz klientów, u których prowadzi szansę
+  (`clientScopeWhere`). Widzi też szanse, które prowadzi, i wszystkie szanse przy swoich
+  klientach (`opportunityScopeWhere`). Cudzy klient i cudza szansa dają 404, a nie 403,
+  więc nie widać nawet, że istnieją.
+- **Zakłada** klientów i szanse zawsze na siebie. Opiekuna klienta i szansy zmienia
+  Partner albo Administrator (`canAssignCrmOwner`), więc konsultant nie odda swojej
+  sprzedaży i nie przejmie cudzej.
+- **Prowadzi** swoich klientów: edytuje dane, kontakty i statusy umowy i NDA. Swoje szanse
+  przesuwa po etapach, edytuje i rozstrzyga; Zakup zakłada projekt jak u Partnera.
+  Zakłada też zadania, spotkania i calle przy swoich klientach i szansach.
+- **Cudzy klient widoczny przez szansę** jest tylko do odczytu. Konsultant prowadzi przy
+  nim swoją szansę i zadania przy niej, a z notatek ze spotkań widzi tylko własne.
+- **Wycena szansy:** konsultant widzi i wpisuje wartość szans, które prowadzi
+  (`redactOpportunity` w [`redact.ts`](src/lib/redact.ts)). Budżety, marże i wartości
+  projektów zostają dla niego zredagowane, a moduły Finanse oraz Cele i KPI zostają zamknięte.
+- **Bez zmian:** usuwanie klientów i szans (Administrator), ręczna konwersja w projekt
+  (Partner, Administrator), zmiana wykonawcy zadania CRM (Administrator), operacje RODO
+  (Administrator).
+- **Przypomnienie o ciszy u klienta** trafia też do konsultanta, który jest opiekunem klienta.
+- **Notatki ze spotkań:** przy okazji zamknięta luka — notatkę dało się dopisać do dowolnego
+  projektu albo klienta po samym identyfikatorze. Teraz trzeba go widzieć.
+
 ### Zadania sprzedażowe w CRM — poza specyfikacją v1.0 (listopad 2026)
 Zadanie należy do **projektu albo klienta** (opcjonalnie konkretnej szansy) — pilnuje tego
 ograniczenie `CHECK` w migracji `5_zadania_crm`, bo Prisma nie wyraża go w schemacie. To ten sam
@@ -221,8 +248,9 @@ w **Moich zadaniach** wykonawcy oraz współpracowników — nie ma drugiej list
   albo Administrator/Partner; każdy może sam zrezygnować. Współpracownik widzi zadanie w „Moich
   zadaniach”, komentuje i zmienia status, ale nie przejmuje odpowiedzialności. Przy zadaniu
   projektowym dostaje ten sam wgląd w projekt co wykonawca (`projectScopeWhere`).
-- **Konsultant** modułu CRM nie widzi, ale zadanie sprzedażowe przypisane do niego (albo
-  z nim jako współpracownikiem) ma u siebie — z nazwą klienta bez linku.
+- **Konsultant** widzi zadania sprzedażowe przy swoich klientach i szansach oraz każde
+  przypisane do niego (albo z nim jako współpracownikiem). Klient spoza jego zakresu jest
+  pokazany samą nazwą, bez linku.
 - Na zadaniu sprzedażowym **nie rejestruje się czasu** — wpis czasu jest kosztem projektu
   (rentowność). Terminowość w Finansach liczy tylko zadania projektowe; wskaźnik KPI
   „Terminowość zadań” obejmuje oba rodzaje (bez spotkań i calli — patrz niżej).

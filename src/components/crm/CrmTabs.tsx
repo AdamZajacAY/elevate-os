@@ -15,6 +15,7 @@ export function CrmTabs({
   initialTab,
   canConvert,
   canDelete,
+  canAssignOwner,
   showMoney,
 }: {
   clients: ClientRow[];
@@ -24,6 +25,8 @@ export function CrmTabs({
   initialTab: Tab;
   canConvert: boolean;
   canDelete: boolean;
+  /** Wybor opiekuna klienta i szansy — Partner i Administrator. */
+  canAssignOwner: boolean;
   showMoney: boolean;
 }) {
   const router = useRouter();
@@ -70,7 +73,12 @@ export function CrmTabs({
       </div>
 
       {tab === "klienci" ? (
-        <ClientList clients={clients} owners={owners} currentUserId={currentUser.id} />
+        <ClientList
+          clients={clients}
+          owners={owners}
+          currentUserId={currentUser.id}
+          canAssignOwner={canAssignOwner}
+        />
       ) : (
         <CrmPipeline
           opportunities={opportunities}
@@ -79,6 +87,7 @@ export function CrmTabs({
           currentUser={currentUser}
           canConvert={canConvert}
           canDelete={canDelete}
+          canAssignOwner={canAssignOwner}
           showMoney={showMoney}
         />
       )}

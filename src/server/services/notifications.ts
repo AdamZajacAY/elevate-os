@@ -170,18 +170,20 @@ export async function scanForNotifications(): Promise<ScanResult> {
     if (created) result.milestones += 1;
   }
 
-  // Cisza u klienta (spec 05) — do rol prowadzacych sprzedaz.
+  // Cisza u klienta (spec 05) — do rol prowadzacych sprzedaz oraz do konsultanta,
+  // ktory jest opiekunem klienta (prowadzi swoich klientow w CRM).
   const silenceThreshold = new Date(now.getTime() - 30 * 86_400_000);
   const silentClients = await prisma.client.findMany({
     where: {
       status: { in: ["PROSPEKT", "AKTYWNY", "STALY"] },
       OR: [{ lastContactAt: null }, { lastContactAt: { lt: silenceThreshold } }],
     },
-    select: { id: true, name: true, lastContactAt: true },
+    select: { id: true, name: true, lastContactAt: true, ownerId: true },
   });
   const salesUsers = users.filter((u) => u.role === "ADMIN" || u.role === "PARTNER");
   for (const client of silentClients) {
-    for (const user of salesUsers) {
+    const owner = users.find((u) => u.id === client.ownerId && u.role === "CONSULTANT");
+    for (const user of owner ? [...salesUsers, owner] : salesUsers) {
       const created = await notify({
         userId: user.id,
         kind: "FOLLOW_UP",

@@ -32,6 +32,7 @@ export function NewOpportunityDialog({
   clients,
   owners,
   showMoney,
+  canAssignOwner = true,
   initial,
   onClose,
   onCreated,
@@ -39,6 +40,8 @@ export function NewOpportunityDialog({
   clients: { id: string; name: string }[];
   owners: { id: string; fullName: string }[];
   showMoney: boolean;
+  /** Konsultant zaklada szanse na siebie i nie zmienia opiekuna — pola nie ma, nie jest wysylane. */
+  canAssignOwner?: boolean;
   /** Szansa do edycji; bez niej formularz zaklada nowa */
   initial?: OpportunityRow;
   onClose: () => void;
@@ -62,7 +65,7 @@ export function NewOpportunityDialog({
       serviceType: text("serviceType") || null,
       probability: Number(text("probability") || 30),
       expectedCloseDate: text("expectedCloseDate") || null,
-      ownerId: text("ownerId") || null,
+      ...(canAssignOwner ? { ownerId: text("ownerId") || null } : {}),
       notes: text("notes"),
       source: text("source") || null,
       leadDate: text("leadDate") || null,
@@ -203,17 +206,26 @@ export function NewOpportunityDialog({
             />
           </label>
 
-          <label className="block">
-            <span className={dialogLabel}>Opiekun</span>
-            <select name="ownerId" className={dialogField} defaultValue={initial?.ownerId ?? ""}>
-              <option value="">{editing ? "bez opiekuna" : "ja"}</option>
-              {owners.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.fullName}
-                </option>
-              ))}
-            </select>
-          </label>
+          {canAssignOwner ? (
+            <label className="block">
+              <span className={dialogLabel}>Opiekun</span>
+              <select name="ownerId" className={dialogField} defaultValue={initial?.ownerId ?? ""}>
+                <option value="">{editing ? "bez opiekuna" : "ja"}</option>
+                {owners.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.fullName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <div className="block">
+              <span className={dialogLabel}>Opiekun</span>
+              <p className="mt-2 text-[13px] text-ink-soft">
+                {editing ? (initial?.ownerName ?? "bez opiekuna") : "Ty"}
+              </p>
+            </div>
+          )}
         </div>
 
         <label className="block">

@@ -14,6 +14,7 @@ import { ProjectStages } from "@/components/projects/ProjectStages";
 import { ProjectTeam } from "@/components/projects/ProjectTeam";
 import { MeetingNotes } from "@/components/projects/MeetingNotes";
 import { StatusReports } from "@/components/projects/StatusReports";
+import { canViewClient } from "@/server/access";
 import { ProjectSetupBanner, type SetupFact } from "@/components/projects/ProjectSetupBanner";
 import { projectSetupGaps } from "@/lib/projectSetup";
 import {
@@ -100,7 +101,10 @@ export default async function ProjectDetailPage({
   ]);
 
   const mayEdit = canWriteProject(user.role, user.id, project);
-  const seesCrm = canRead(user.role, "crm");
+  // Karta klienta i jego kontakty — tylko gdy klient jest w zakresie uzytkownika
+  // (konsultant: swoi klienci). Sam dostep do modulu CRM juz tego nie przesadza.
+  const seesCrm =
+    canRead(user.role, "crm") && (await canViewClient(user.id, user.role, project.clientId));
 
   const showMoney = canSeeFinancials(user.role);
   const doneTasks = project.tasks.filter((t) => t.status === "DONE").length;

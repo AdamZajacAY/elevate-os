@@ -24,6 +24,11 @@ konsultanta jest węższy niż cały portfel. Każda trasa API operująca na ide
 przysłanym przez klienta przechodzi przez `access.ts` — bez tego identyfikator z cudzego
 projektu dawał dostęp do danych.
 
+**CRM konsultanta jest zawężony do jego sprzedaży.** Konsultant widzi klientów, których
+jest opiekunem, i tych, u których prowadzi szansę, a do tego szanse swoje i przy swoich
+klientach (`clientScopeWhere`, `opportunityScopeWhere`). Rekord spoza zakresu zwraca 404.
+Opiekuna klienta i szansy zmienia tylko Partner albo Administrator.
+
 **Uprawnienia czytane są świeżo z bazy przy każdym żądaniu**
 ([`session.ts`](src/server/session.ts)), więc dezaktywacja konta i zmiana roli działają
 natychmiast, bez czekania na wygaśnięcie tokenu sesji.
@@ -32,7 +37,9 @@ natychmiast, bez czekania na wygaśnięcie tokenu sesji.
 Pola `budget`, `contractValue`, `quotedValue`, `hourlyRate`, `value`, `rateSnapshot` są
 zerowane **na granicy odpowiedzi serwera**, nie ukrywane w komponencie. Konsultant nie
 dostaje tych wartości nawet w surowej odpowiedzi API. Mapa pól jest w jednym miejscu
-(`FINANCIAL_FIELDS`), więc nowe pole finansowe wystarczy dopisać raz.
+(`FINANCIAL_FIELDS`), więc nowe pole finansowe wystarczy dopisać raz. Jeden wyjątek, celowy:
+wartość szansy (`value`) konsultant dostaje przy szansach, które prowadzi
+(`redactOpportunity`), bo bez wyceny nie poprowadzi oferty.
 
 ---
 

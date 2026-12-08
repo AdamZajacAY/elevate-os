@@ -29,9 +29,12 @@ const DECISION_LABEL = Object.fromEntries(DECISION_LEVELS) as Record<string, str
 export function ClientContacts({
   clientId,
   contacts,
+  canEdit = true,
 }: {
   clientId: string;
   contacts: Contact[];
+  /** Kontakty zmienia opiekun klienta, Partner i Administrator; reszta widzi je do odczytu. */
+  canEdit?: boolean;
 }) {
   const router = useRouter();
   const [addOpen, setAddOpen] = useState(false);
@@ -41,11 +44,15 @@ export function ClientContacts({
     <Card>
       <CardHeader
         title="Kontakty"
-        subtitle={`${contacts.length} ${contacts.length === 1 ? "osoba" : "osób"} — kliknij nazwisko, żeby edytować`}
+        subtitle={`${contacts.length} ${contacts.length === 1 ? "osoba" : "osób"}${
+          canEdit ? " — kliknij nazwisko, żeby edytować" : " — zmienia opiekun klienta"
+        }`}
         action={
-          <button onClick={() => setAddOpen(true)} className="text-[12.5px] font-semibold text-accent">
-            + Dodaj
-          </button>
+          canEdit ? (
+            <button onClick={() => setAddOpen(true)} className="text-[12.5px] font-semibold text-accent">
+              + Dodaj
+            </button>
+          ) : undefined
         }
       />
       <div className="p-3">
@@ -56,13 +63,19 @@ export function ClientContacts({
             {contacts.map((c) => (
               <li key={c.id} className="rounded-xl px-2.5 py-2 hover:bg-surface-2">
                 <div className="flex items-center gap-2.5">
-                  <button
-                    onClick={() => setEditing(c)}
-                    title="Edytuj kontakt"
-                    className="min-w-0 flex-1 truncate text-left text-[13.5px] font-medium text-ink hover:text-accent"
-                  >
-                    {c.fullName}
-                  </button>
+                  {canEdit ? (
+                    <button
+                      onClick={() => setEditing(c)}
+                      title="Edytuj kontakt"
+                      className="min-w-0 flex-1 truncate text-left text-[13.5px] font-medium text-ink hover:text-accent"
+                    >
+                      {c.fullName}
+                    </button>
+                  ) : (
+                    <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">
+                      {c.fullName}
+                    </span>
+                  )}
                   {c.isPrimary && <Pill tone="accent">główny</Pill>}
                   <Pill tone={c.decisionLevel === "DECYDENT" ? "good" : "neutral"}>
                     {DECISION_LABEL[c.decisionLevel] ?? c.decisionLevel}

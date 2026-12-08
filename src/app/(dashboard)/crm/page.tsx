@@ -1,6 +1,16 @@
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/server/session";
-import { canSeeFinancials, isAdmin } from "@/lib/rbac";
+import {
+  canAssignCrmOwner,
+  canSeeFinancials,
+  canSeeOpportunityValue,
+  clientScopeWhere,
+  hasFullCrm,
+  isAdmin,
+  opportunityScopeWhere,
+  projectScopeWhere,
+  taskScopeWhere,
+} from "@/lib/rbac";
 import { isOverdue } from "@/lib/tasks";
 import { CrmTabs } from "@/components/crm/CrmTabs";
 
@@ -16,19 +26,36 @@ export default async function CrmPage({
   const { zakladka } = await searchParams;
 
   const [clients, opportunities, owners] = await Promise.all([
+    // Konsultant: swoi klienci i te, u ktorych prowadzi szanse; Partner i Administrator — wszyscy.
     prisma.client.findMany({
+      where: clientScopeWhere(user.role, user.id),
       include: {
-        _count: { select: { contacts: true, projects: true, opportunities: true } },
+        // Liczniki w zakresie roli — inaczej konsultant widzialby, ile szans i projektow
+        // ma klient poza tym, co sam moze otworzyc.
+        _count: {
+          select: {
+            contacts: true,
+            projects: { where: projectScopeWhere(user.role, user.id) },
+            opportunities: { where: opportunityScopeWhere(user.role, user.id) },
+          },
+        },
         owner: { select: { fullName: true } },
-        tasks: { where: { status: { not: "DONE" } }, select: { dueDate: true, status: true } },
+        tasks: {
+          where: { status: { not: "DONE" }, ...taskScopeWhere(user.role, user.id) },
+          select: { dueDate: true, status: true },
+        },
       },
       orderBy: { name: "asc" },
     }),
     prisma.opportunity.findMany({
+      where: opportunityScopeWhere(user.role, user.id),
       include: {
         client: { select: { id: true, name: true, segment: true, ownerId: true } },
         owner: { select: { id: true, fullName: true } },
-        tasks: { where: { status: { not: "DONE" } }, select: { dueDate: true, status: true } },
+        tasks: {
+          where: { status: { not: "DONE" }, ...taskScopeWhere(user.role, user.id) },
+          select: { dueDate: true, status: true },
+        },
       },
       orderBy: [{ expectedCloseDate: "asc" }],
     }),
@@ -39,7 +66,9 @@ export default async function CrmPage({
     }),
   ]);
 
-  const showMoney = canSeeFinancials(user.role);
+  // Kwoty pipeline'u: role finansowe zawsze; konsultant widzi tylko szanse, ktore
+  // prowadzi, a dla nich wycena jest jawna — wiec u niego tez pokazujemy kwoty.
+  const showMoney = canSeeFinancials(user.role) || !hasFullCrm(user.role);
 
   // Projekty z wygranych, ktore wciaz czekaja na uzupelnienie — karta szansy
   // w kolumnie Zakup linkuje do nich z wyraznym oznaczeniem.
@@ -62,6 +91,7 @@ export default async function CrmPage({
       initialTab={zakladka === "pipeline" ? "pipeline" : "klienci"}
       canConvert={user.role !== "CONSULTANT"}
       canDelete={user.role === "ADMIN"}
+      canAssignOwner={canAssignCrmOwner(user.role)}
       showMoney={showMoney}
       owners={owners}
       currentUser={{ id: user.id, isAdmin: isAdmin(user.role) }}
@@ -87,7 +117,7 @@ export default async function CrmPage({
         stage: o.stage,
         status: o.status,
         serviceType: o.serviceType,
-        value: showMoney ? o.value : null,
+        value: canSeeOpportunityValue(user.role, user.id, o) ? o.value : null,
         probability: o.probability,
         expectedCloseDate: o.expectedCloseDate ? o.expectedCloseDate.toISOString() : null,
         convertedProjectId: o.convertedProjectId,

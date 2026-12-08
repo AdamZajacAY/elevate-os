@@ -1,24 +1,37 @@
 import { prisma } from "@/lib/prisma";
 import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { clientUpdateSchema } from "@/server/validators/schemas";
-import { redactMany } from "@/lib/redact";
-import { isAdmin, canEditClientAgreements } from "@/lib/rbac";
+import { redactMany, redactOpportunity } from "@/lib/redact";
+import {
+  isAdmin,
+  canAssignCrmOwner,
+  canEditClientAgreements,
+  hasFullCrm,
+  opportunityScopeWhere,
+  projectScopeWhere,
+} from "@/lib/rbac";
 import { audit } from "@/server/services/audit";
 import { activeUserIds } from "@/server/services/tasks";
+import { clientAccess } from "@/server/access";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export const GET = withAuth<Ctx>("crm", async (user, _req, ctx) => {
   const { id } = await ctx.params;
+  if (!(await clientAccess(user.id, user.role, id))) return fail(404, "Klient nie istnieje");
+
   const client = await prisma.client.findUnique({
     where: { id },
     include: {
       contacts: { orderBy: [{ isPrimary: "desc" }, { fullName: "asc" }] },
+      // Konsultant widzi przy kliencie tylko szanse i projekty ze swojego zakresu.
       opportunities: {
+        where: opportunityScopeWhere(user.role, user.id),
         include: { owner: { select: { fullName: true } } },
         orderBy: { createdAt: "desc" },
       },
       projects: {
+        where: projectScopeWhere(user.role, user.id),
         select: {
           id: true,
           code: true,
@@ -32,7 +45,14 @@ export const GET = withAuth<Ctx>("crm", async (user, _req, ctx) => {
         },
         orderBy: { createdAt: "desc" },
       },
-      meetingNotes: { orderBy: { meetingDate: "desc" }, take: 10 },
+      meetingNotes: {
+        // Konsultant przy cudzym kliencie (widocznym przez swoja szanse) — tylko wlasne notatki.
+        where: hasFullCrm(user.role)
+          ? {}
+          : { OR: [{ authorId: user.id }, { client: { ownerId: user.id } }] },
+        orderBy: { meetingDate: "desc" },
+        take: 10,
+      },
     },
   });
   if (!client) return fail(404, "Klient nie istnieje");
@@ -40,13 +60,28 @@ export const GET = withAuth<Ctx>("crm", async (user, _req, ctx) => {
   return ok({
     ...client,
     projects: redactMany("project", user.role, client.projects),
-    opportunities: redactMany("opportunity", user.role, client.opportunities),
+    opportunities: client.opportunities.map((o) =>
+      redactOpportunity(user.role, user.id, o, client.ownerId),
+    ),
   });
 });
 
 export const PATCH = withAuth<Ctx>("crm", async (user, req, ctx) => {
   const { id } = await ctx.params;
+  const access = await clientAccess(user.id, user.role, id);
+  if (!access) return fail(404, "Klient nie istnieje");
+  if (!access.canManage) return fail(403, "Dane klienta zmienia jego opiekun, Partner albo Administrator");
+
   const data = await parseBody(req, clientUpdateSchema);
+
+  // Zmiana opiekuna — tylko Partner i Administrator; konsultant nie oddaje ani nie przejmuje klienta.
+  if (
+    !canAssignCrmOwner(user.role) &&
+    data.ownerId !== undefined &&
+    data.ownerId !== access.ownerId
+  ) {
+    return fail(403, "Opiekuna klienta zmienia Partner albo Administrator");
+  }
 
   if (data.nip) {
     const duplicate = await prisma.client.findFirst({

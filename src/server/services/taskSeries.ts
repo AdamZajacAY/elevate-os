@@ -304,6 +304,8 @@ export async function followingOccurrences(task: { id: string; seriesId: string 
       projectId: true,
       createdById: true,
       project: { select: { ownerId: true } },
+      client: { select: { ownerId: true } },
+      opportunity: { select: { ownerId: true } },
       collaborators: { select: { userId: true } },
     },
     orderBy: { dueDate: "asc" },

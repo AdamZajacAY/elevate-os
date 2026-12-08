@@ -35,6 +35,7 @@ export function ClientDialog({
   client,
   owners,
   currentUserId,
+  canAssignOwner = true,
   onClose,
   onSaved,
 }: {
@@ -43,6 +44,11 @@ export function ClientDialog({
   owners: { id: string; fullName: string }[];
   /** Nowy klient domyslnie dostaje opiekuna w osobie zakladajacego. */
   currentUserId: string;
+  /**
+   * Wybor opiekuna — Partner i Administrator. Konsultant zaklada klientow na siebie
+   * i nie zmienia opiekuna: pole znika, a formularz w ogole go nie wysyla.
+   */
+  canAssignOwner?: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -84,7 +90,7 @@ export function ClientDialog({
         city: text("city"),
         website: text("website"),
         notes: text("notes"),
-        ownerId: text("ownerId") || null,
+        ...(canAssignOwner ? { ownerId: text("ownerId") || null } : {}),
       }),
     });
 
@@ -150,6 +156,13 @@ export function ClientDialog({
               ))}
             </select>
           </label>
+          {!canAssignOwner ? (
+            <p className="text-[12.5px] text-muted sm:col-span-2">
+              {isEdit
+                ? "Opiekuna klienta zmienia Partner albo Administrator."
+                : "Zostaniesz opiekunem tego klienta — zadania z jego karty trafią do Ciebie."}
+            </p>
+          ) : (
           <label className="block sm:col-span-2">
             <span className={dialogLabel}>Opiekun klienta</span>
             <select
@@ -172,6 +185,7 @@ export function ClientDialog({
               Zadania zakładane na karcie klienta trafiają domyślnie do opiekuna.
             </span>
           </label>
+          )}
           <label className="block">
             <span className={dialogLabel}>NIP</span>
             <input

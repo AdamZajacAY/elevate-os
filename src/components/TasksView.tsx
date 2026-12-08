@@ -90,7 +90,7 @@ export function TasksView({
   assignees: { id: string; fullName: string }[];
   currentUserId: string;
   /** Karta klienta jest w module CRM — konsultant widzi nazwe klienta bez linku. */
-  canOpenClients: boolean;
+  canOpenClients: ClientLinkRule;
   initialView: View;
   initialProjectId: string;
   initialKind: string;
@@ -359,10 +359,16 @@ export function TasksView({
 }
 
 /**
- * Kontekst zadania: kod projektu albo klient z CRM (z szansa, jesli dotyczy).
- * Konsultant nie ma modulu CRM — dostaje sama nazwe klienta, bez linku do 404.
+ * Ktore karty klientow wolno linkowac: `true` — wszystkie (pelny CRM), lista id —
+ * tylko te (konsultant: swoi klienci), `false` — zadne.
  */
-function ContextLabel({ task, canOpenClients }: { task: TaskRow; canOpenClients: boolean }) {
+export type ClientLinkRule = boolean | string[];
+
+/**
+ * Kontekst zadania: kod projektu albo klient z CRM (z szansa, jesli dotyczy).
+ * Klient spoza zakresu dostaje sama nazwe, bez linku do 404.
+ */
+function ContextLabel({ task, canOpenClients }: { task: TaskRow; canOpenClients: ClientLinkRule }) {
   if (task.projectId) {
     return (
       <Link
@@ -388,7 +394,9 @@ function ContextLabel({ task, canOpenClients }: { task: TaskRow; canOpenClients:
       className="block min-w-0 truncate text-[11px] text-ink-soft"
       title={[task.clientName, task.opportunityTitle].filter(Boolean).join(" · ")}
     >
-      {canOpenClients && task.clientId ? (
+      {task.clientId &&
+      (canOpenClients === true ||
+        (Array.isArray(canOpenClients) && canOpenClients.includes(task.clientId))) ? (
         <Link href={`/crm/clients/${task.clientId}`} draggable={false} className="hover:text-accent">
           {label}
         </Link>
@@ -497,7 +505,7 @@ function KanbanBoard({
   onMove: (id: string, status: TaskStatus) => void;
   onToggleDone: (task: TaskRow) => void;
   currentUserId: string;
-  canOpenClients: boolean;
+  canOpenClients: ClientLinkRule;
 }) {
   // Przeciaganie: ktora karta jest w drodze i nad ktora kolumna wisi — do podswietlenia celu.
   const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -592,7 +600,7 @@ function TaskCard({
   onDragStart: () => void;
   onDragEnd: () => void;
   currentUserId: string;
-  canOpenClients: boolean;
+  canOpenClients: ClientLinkRule;
 }) {
   const overdue = isOverdue(task.dueDate, task.status);
   const done = task.status === "DONE";
@@ -678,7 +686,7 @@ function TaskList({
   tasks: TaskRow[];
   onToggleDone: (task: TaskRow) => void;
   currentUserId: string;
-  canOpenClients: boolean;
+  canOpenClients: ClientLinkRule;
 }) {
   // Kolumna godzin tylko tam, gdzie sa zadania projektowe — sprzedazowe czasu nie maja.
   const showHours = tasks.some((t) => t.projectId !== null);

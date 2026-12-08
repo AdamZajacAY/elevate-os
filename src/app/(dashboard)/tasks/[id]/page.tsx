@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/server/session";
 import { canRead, taskScopeWhere } from "@/lib/rbac";
-import { taskPermissions } from "@/server/access";
+import { canViewClient, taskPermissions } from "@/server/access";
 import { Card, CardHeader, StatTile } from "@/components/ui/Card";
 import { Pill, priorityTone } from "@/components/ui/Pill";
 import { TaskComments } from "@/components/tasks/TaskComments";
@@ -40,8 +40,8 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
       project: {
         select: { id: true, code: true, name: true, phase: true, ownerId: true },
       },
-      client: { select: { id: true, name: true } },
-      opportunity: { select: { id: true, title: true } },
+      client: { select: { id: true, name: true, ownerId: true } },
+      opportunity: { select: { id: true, title: true, ownerId: true } },
       contact: {
         select: { id: true, fullName: true, position: true, phone: true, email: true },
       },
@@ -78,7 +78,9 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
 
   const perm = taskPermissions(user.id, user.role, task);
   const crm = task.projectId === null;
-  const canOpenClient = canRead(user.role, "crm");
+  // Karta klienta tylko w zakresie — konsultant otwiera swoich klientow.
+  const canOpenClient =
+    canRead(user.role, "crm") && !!task.clientId && (await canViewClient(user.id, user.role, task.clientId));
 
   const teamMembers = await prisma.user.findMany({
     where: { isActive: true },

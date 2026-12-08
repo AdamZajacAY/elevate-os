@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { meetingNoteCreateSchema } from "@/server/validators/schemas";
 import { canViewProject, canViewClient } from "@/server/access";
-import { canReadAllProjects, projectScopeWhere } from "@/lib/rbac";
+import { clientScopeWhere, hasFullCrm, projectScopeWhere } from "@/lib/rbac";
 import { audit } from "@/server/services/audit";
 
 export const GET = withAuth("projects", async (user, req) => {
@@ -16,7 +16,7 @@ export const GET = withAuth("projects", async (user, req) => {
   if (projectId && !(await canViewProject(user.id, user.role, projectId))) {
     return fail(404, "Projekt nie istnieje");
   }
-  if (clientId && !(await canViewClient(user.role, clientId))) {
+  if (clientId && !(await canViewClient(user.id, user.role, clientId))) {
     return fail(404, "Klient nie istnieje");
   }
 
@@ -24,14 +24,26 @@ export const GET = withAuth("projects", async (user, req) => {
     where: {
       ...(projectId ? { projectId } : {}),
       ...(clientId ? { clientId } : {}),
+      // Konsultant przy kliencie, ktorego nie jest opiekunem (widzi go przez
+      // swoja szanse), dostaje tylko wlasne notatki — jak na karcie klienta.
+      ...(clientId && !hasFullCrm(user.role)
+        ? { OR: [{ authorId: user.id }, { client: { ownerId: user.id } }] }
+        : {}),
       // Bez jawnego filtra ograniczamy sie do projektow w zakresie roli; notatki
-      // klienta (bez projektu) sa czescia CRM, wiec widzi je tylko rola z dostepem do CRM.
+      // klienta (bez projektu) sa czescia CRM — konsultant widzi te przy swoich klientach
+      // i wlasne.
       ...(projectId || clientId
         ? {}
         : {
             OR: [
               { project: projectScopeWhere(user.role, user.id) },
-              ...(canReadAllProjects(user.role) ? [{ projectId: null }] : []),
+              hasFullCrm(user.role)
+                ? { projectId: null }
+                : {
+                    projectId: null,
+                    client: clientScopeWhere(user.role, user.id),
+                    OR: [{ authorId: user.id }, { client: { ownerId: user.id } }],
+                  },
             ],
           }),
     },
@@ -50,13 +62,13 @@ export const GET = withAuth("projects", async (user, req) => {
 export const POST = withAuth("projects", async (user, req) => {
   const data = await parseBody(req, meetingNoteCreateSchema);
 
-  if (data.projectId) {
-    const project = await prisma.project.findUnique({ where: { id: data.projectId } });
-    if (!project) return fail(422, "Wskazany projekt nie istnieje");
+  // Notatke dopisuje sie tylko tam, gdzie sie siega — samo istnienie projektu
+  // albo klienta pozwalalo dopisac notatke do cudzego.
+  if (data.projectId && !(await canViewProject(user.id, user.role, data.projectId))) {
+    return fail(422, "Wskazany projekt nie istnieje");
   }
-  if (data.clientId) {
-    const client = await prisma.client.findUnique({ where: { id: data.clientId } });
-    if (!client) return fail(422, "Wskazany klient nie istnieje");
+  if (data.clientId && !(await canViewClient(user.id, user.role, data.clientId))) {
+    return fail(422, "Wskazany klient nie istnieje");
   }
 
   const note = await prisma.$transaction(async (tx) => {
