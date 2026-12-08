@@ -26,6 +26,7 @@ const KIND_LABEL: Record<string, string> = {
   KAMIEN_MILOWY: "Kamień milowy",
   FOLLOW_UP: "Follow-up",
   PRZYPISANIE: "Przypisanie",
+  PROJEKT_DO_UZUPELNIENIA: "Nowy projekt",
 };
 
 const KIND_TONE: Record<string, "accent" | "warn" | "crit" | "good" | "neutral"> = {
@@ -35,6 +36,7 @@ const KIND_TONE: Record<string, "accent" | "warn" | "crit" | "good" | "neutral">
   KAMIEN_MILOWY: "accent",
   FOLLOW_UP: "warn",
   PRZYPISANIE: "good",
+  PROJEKT_DO_UZUPELNIENIA: "warn",
 };
 
 export function NotificationsClient({

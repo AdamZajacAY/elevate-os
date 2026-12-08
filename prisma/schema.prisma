@@ -317,6 +317,11 @@ model Project {
   endDate     DateTime?
   closedAt    DateTime?
 
+  /// Projekt zalozony automatycznie przy zamknieciu szansy na Zakup — dostal to,
+  /// co niesie pipeline i karta klienta, a reszta (terminy, budzet, zespol)
+  /// czeka na opiekuna. Gasi go opiekun przyciskiem "Uzupełnione" na karcie projektu.
+  needsSetup  Boolean   @default(false)
+
   // ── pola finansowe — redagowane (null) dla rol bez uprawnienia (spec 04/06) ──
   budget        Float?
   /// Wartosc umowy — dla projektu jednorazowego calosc, dla abonamentu na czas
@@ -766,7 +771,8 @@ model Notification {
   id        String    @id @default(cuid())
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  /// TERMIN | OPOZNIENIE | WZMIANKA | KAMIEN_MILOWY | FOLLOW_UP
+  /// TERMIN | OPOZNIENIE | WZMIANKA | KAMIEN_MILOWY | FOLLOW_UP | PRZYPISANIE
+  /// | PROJEKT_DO_UZUPELNIENIA
   kind      String
   title     String
   body      String?

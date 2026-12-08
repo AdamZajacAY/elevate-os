@@ -4,6 +4,7 @@ import { opportunityUpdateSchema } from "@/server/validators/schemas";
 import { redact } from "@/lib/redact";
 import { canSeeFinancials, isAdmin } from "@/lib/rbac";
 import { audit } from "@/server/services/audit";
+import { isTerminalStage } from "@/lib/domain";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -14,13 +15,18 @@ export const PATCH = withAuth<Ctx>("crm", async (user, req, ctx) => {
 
   const data = await parseBody(req, opportunityUpdateSchema);
 
+  // Rozstrzygniecie idzie wylacznie przez /close: tam zbierane sa czynniki decyzji
+  // i tam wygrana zaklada projekt do uzupelnienia. Zwykla edycja omijalaby oba kroki.
+  if (
+    data.status === "WON" ||
+    data.status === "LOST" ||
+    (data.stage !== undefined && isTerminalStage(data.stage))
+  ) {
+    return fail(422, "Szansę zamyka się przyciskiem „Rozstrzygnij” — wtedy zakup zakłada projekt");
+  }
+
   // Wartosc szansy zapisuje tylko rola z uprawnieniem finansowym.
   if (!canSeeFinancials(user.role)) delete (data as Record<string, unknown>).value;
-
-  // Przegrana bez powodu nie uczy niczego przy nastepnej ofercie.
-  if (data.status === "LOST" && !data.lostReason && !existing.lostReason) {
-    return fail(422, "Podaj powód przegranej szansy");
-  }
 
   const opportunity = await prisma.opportunity.update({ where: { id }, data });
   await audit(user.id, "UPDATE", "opportunity", id, data);

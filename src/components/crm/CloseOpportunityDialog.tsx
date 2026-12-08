@@ -7,14 +7,24 @@ import {
   WIN_FACTOR_LABEL,
   LOSS_FACTORS,
   LOSS_FACTOR_LABEL,
+  SERVICE_TYPES,
+  SERVICE_TYPE_LABEL,
+  labelOf,
 } from "@/lib/domain";
 import { formatMoney } from "@/lib/format";
 import type { OpportunityRow } from "@/components/crm/CrmPipeline";
+
+/** Projekt zalozony przy zamknieciu szansy na Zakup. */
+export type CreatedProject = { id: string; code: string; name: string };
 
 /**
  * Zamkniecie szansy. Czynnik jest wymagany — bez niego zostaje wiedza w glowie
  * osoby, ktora prowadzila rozmowe, i za pol roku nikt nie odpowie, dlaczego
  * przegrywamy oferty.
+ *
+ * Zakup zaklada od razu projekt "do uzupełnienia" — okno mowi wprost, co do niego
+ * przejdzie, a gdy szansa nie ma typu uslugi, prosi o niego (od typu zalezy
+ * checklista projektu).
  */
 export function CloseOpportunityDialog({
   opportunity,
@@ -25,11 +35,14 @@ export function CloseOpportunityDialog({
   opportunity: OpportunityRow;
   showMoney: boolean;
   onClose: () => void;
-  onClosed: () => void;
+  onClosed: (createdProject: CreatedProject | null) => void;
 }) {
   const [outcome, setOutcome] = useState<"WON" | "LOST" | null>(null);
   const [factors, setFactors] = useState<string[]>([]);
   const [note, setNote] = useState("");
+  const [serviceType, setServiceType] = useState(opportunity.serviceType ?? "");
+  // Szansa przekonwertowana wczesniej recznie ma juz projekt — drugi nie powstanie.
+  const createsProject = outcome === "WON" && !opportunity.convertedProjectId;
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -51,6 +64,10 @@ export function CloseOpportunityDialog({
       setError("Wskaż co najmniej jeden czynnik decyzji.");
       return;
     }
+    if (createsProject && !serviceType) {
+      setError("Wskaż typ usługi — od niego zależy checklista nowego projektu.");
+      return;
+    }
     setPending(true);
     setError(null);
 
@@ -62,6 +79,7 @@ export function CloseOpportunityDialog({
         winFactors: outcome === "WON" ? factors : [],
         lossFactors: outcome === "LOST" ? factors : [],
         decisionNote: note.trim(),
+        ...(createsProject && !opportunity.serviceType ? { serviceType } : {}),
       }),
     });
 
@@ -70,7 +88,8 @@ export function CloseOpportunityDialog({
       setPending(false);
       return;
     }
-    onClosed();
+    const body = (await res.json().catch(() => ({}))) as { createdProject?: CreatedProject | null };
+    onClosed(body.createdProject ?? null);
   }
 
   const list = outcome === "WON" ? WIN_FACTORS : LOSS_FACTORS;
@@ -159,6 +178,41 @@ export function CloseOpportunityDialog({
         </div>
       )}
 
+      {createsProject && (
+        <div className="mt-5 border border-good bg-good-soft px-4 py-3">
+          <p className="text-[13px] font-bold text-good">W Projektach powstanie projekt do uzupełnienia</p>
+          <p className="mt-1 text-[12.5px] text-ink-soft">
+            Przejdą z szansy i karty klienta: nazwa, klient, typ usługi, opiekun
+            {showMoney ? ", wycena jako wartość umowy" : ""} i notatki. Terminy, zespół i budżet
+            uzupełnia opiekun projektu — karta projektu pokaże, czego brakuje.
+          </p>
+          {opportunity.serviceType ? (
+            <p className="mt-2 text-[12px] text-muted">
+              Typ usługi: {labelOf(SERVICE_TYPE_LABEL, opportunity.serviceType)}
+            </p>
+          ) : (
+            <label className="mt-3 block">
+              <span className={dialogLabel}>Typ usługi projektu</span>
+              <select
+                value={serviceType}
+                onChange={(e) => setServiceType(e.target.value)}
+                required
+                className={dialogField}
+              >
+                <option value="" disabled>
+                  Wybierz typ usługi…
+                </option>
+                {SERVICE_TYPES.map((s) => (
+                  <option key={s} value={s}>
+                    {SERVICE_TYPE_LABEL[s]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+
       {error && (
         <p className="mt-4 rounded-lg border border-crit bg-crit-soft px-3 py-2 text-[13px] text-crit">
           {error}
@@ -172,7 +226,7 @@ export function CloseOpportunityDialog({
           disabled={pending || !outcome}
           className="rounded-lg bg-accent-deep px-5 py-2.5 text-[14px] font-bold text-on-accent hover:opacity-90 disabled:opacity-40"
         >
-          {pending ? "Zapisywanie…" : "Zamknij szansę"}
+          {pending ? "Zapisywanie…" : createsProject ? "Zamknij i utwórz projekt" : "Zamknij szansę"}
         </button>
         <button
           type="button"

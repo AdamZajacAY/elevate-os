@@ -252,7 +252,9 @@ export default async function ClientDetailPage({
                         href={`/projects/${o.convertedProjectId}`}
                         className="mt-0.5 inline-block font-mono text-[11px] text-accent"
                       >
-                        → przekonwertowana w projekt
+                        {client.projects.find((p) => p.id === o.convertedProjectId)?.needsSetup
+                          ? "→ projekt do uzupełnienia"
+                          : "→ przekonwertowana w projekt"}
                       </Link>
                     )}
                   </li>
@@ -342,7 +344,7 @@ export default async function ClientDetailPage({
             <div className="p-5">
               <EmptyState
                 title="Brak projektów"
-                hint="Projekt powstanie z konwersji szansy sprzedażowej."
+                hint="Projekt powstanie sam, gdy szansa tego klienta zostanie zamknięta na Zakup."
               />
             </div>
           ) : (
@@ -366,6 +368,11 @@ export default async function ClientDetailPage({
                     </td>
                     <td className="px-4 py-2.5 text-ink">
                       <Link href={`/projects/${p.id}`}>{p.name}</Link>
+                      {p.needsSetup && (
+                        <span className="ml-2">
+                          <Pill tone="warn">do uzupełnienia</Pill>
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-ink-soft">{labelOf(PHASE_LABEL, p.phase)}</td>
                     <td className="px-4 py-2.5 text-ink-soft">

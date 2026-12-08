@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/server/session";
 import { projectScopeWhere, canSeeFinancials, canWriteProject } from "@/lib/rbac";
-import { Card, RedactedValue } from "@/components/ui/Card";
+import { Card, CardHeader, RedactedValue } from "@/components/ui/Card";
 import { Pill, ragTone } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
 import {
@@ -11,6 +11,7 @@ import {
   labelOf,
 } from "@/lib/domain";
 import { formatMoney, formatDate } from "@/lib/format";
+import { projectSetupGaps } from "@/lib/projectSetup";
 import { ProjectFilters } from "@/components/ProjectFilters";
 import { ProjectStatusSelect } from "@/components/projects/ProjectStatusSelect";
 
@@ -25,19 +26,42 @@ export default async function ProjectsPage({
   const user = await requireModule("projects");
   const { status, faza } = await searchParams;
 
-  const projects = await prisma.project.findMany({
-    where: {
-      ...projectScopeWhere(user.role, user.id),
-      ...(status ? { status } : {}),
-      ...(faza ? { phase: faza } : {}),
-    },
-    include: {
-      client: { select: { id: true, name: true } },
-      owner: { select: { id: true, fullName: true } },
-      _count: { select: { tasks: true, risks: true } },
-    },
-    orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
-  });
+  const [projects, pendingSetup] = await Promise.all([
+    prisma.project.findMany({
+      where: {
+        ...projectScopeWhere(user.role, user.id),
+        ...(status ? { status } : {}),
+        ...(faza ? { phase: faza } : {}),
+      },
+      include: {
+        client: { select: { id: true, name: true } },
+        owner: { select: { id: true, fullName: true } },
+        _count: { select: { tasks: true, risks: true } },
+      },
+      orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
+    }),
+    // Projekty z wygranych szans czekajace na uzupelnienie — osobno od filtrow,
+    // zeby nie znikaly z oczu po przelaczeniu widoku na "W realizacji".
+    prisma.project.findMany({
+      where: { ...projectScopeWhere(user.role, user.id), needsSetup: true },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        createdAt: true,
+        startDate: true,
+        endDate: true,
+        description: true,
+        billingModel: true,
+        budget: true,
+        contractValue: true,
+        client: { select: { name: true } },
+        owner: { select: { fullName: true } },
+        _count: { select: { members: { where: { leftAt: null } } } },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+  ]);
 
   const showMoney = canSeeFinancials(user.role);
   const canCreate = user.role !== "CONSULTANT";
@@ -67,6 +91,57 @@ export default async function ProjectsPage({
           </Link>
         )}
       </header>
+
+      {pendingSetup.length > 0 && (
+        <Card className="border-warn">
+          <CardHeader
+            title={`Do uzupełnienia (${pendingSetup.length})`}
+            subtitle="Projekty założone automatycznie po zamknięciu szansy na Zakup — dane z pipeline'u i karty klienta już są, reszta czeka na opiekuna."
+          />
+          <ul>
+            {pendingSetup.map((p) => {
+              const gaps = projectSetupGaps(
+                { ...p, memberCount: p._count.members },
+                showMoney,
+              );
+              return (
+                <li
+                  key={p.id}
+                  className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3 last:border-0"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[13.5px]">
+                      <span className="font-mono text-[11.5px] text-accent">{p.code}</span>{" "}
+                      <Link href={`/projects/${p.id}`} className="font-medium text-ink hover:underline">
+                        {p.name}
+                      </Link>
+                      <span className="text-ink-soft"> · {p.client.name}</span>
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-muted">
+                      opiekun: {p.owner?.fullName ?? "nieprzypisany"} · założony{" "}
+                      {formatDate(p.createdAt)}
+                      {gaps.length > 0 ? (
+                        <>
+                          {" "}
+                          · <span className="text-warn">brakuje: {gaps.join(", ")}</span>
+                        </>
+                      ) : (
+                        " · wszystkie pola wypełnione — wystarczy potwierdzić"
+                      )}
+                    </p>
+                  </div>
+                  <Link
+                    href={`/projects/${p.id}`}
+                    className="shrink-0 text-[12.5px] font-bold text-accent hover:underline"
+                  >
+                    Uzupełnij →
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
 
       <ProjectFilters status={status} phase={faza} />
 
@@ -110,6 +185,11 @@ export default async function ProjectsPage({
                     <span className="ml-2 font-mono text-[10.5px] text-muted">
                       {p._count.tasks} zad.
                     </span>
+                    {p.needsSetup && (
+                      <span className="ml-2">
+                        <Pill tone="warn">do uzupełnienia</Pill>
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-ink-soft">{p.client.name}</td>
                   <td className="px-4 py-3 text-ink-soft">

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { requireModule } from "@/server/session";
-import { canSeeFinancials, canWriteProject, isAdmin, projectScopeWhere } from "@/lib/rbac";
+import { canRead, canSeeFinancials, canWriteProject, isAdmin, projectScopeWhere } from "@/lib/rbac";
 import { Card, CardHeader, StatTile, RedactedValue } from "@/components/ui/Card";
 import { Pill, ragTone, priorityTone } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -14,6 +14,8 @@ import { ProjectStages } from "@/components/projects/ProjectStages";
 import { ProjectTeam } from "@/components/projects/ProjectTeam";
 import { MeetingNotes } from "@/components/projects/MeetingNotes";
 import { StatusReports } from "@/components/projects/StatusReports";
+import { ProjectSetupBanner, type SetupFact } from "@/components/projects/ProjectSetupBanner";
+import { projectSetupGaps } from "@/lib/projectSetup";
 import {
   PHASE_LABEL,
   PROJECT_STATUS_LABEL,
@@ -23,6 +25,9 @@ import {
   TASK_STATUS_LABEL,
   TASK_KIND_LABEL,
   PRIORITY_LABEL,
+  AGREEMENT_STATUS_LABEL,
+  LEAD_SOURCE_LABEL,
+  WIN_FACTOR_LABEL,
   labelOf,
 } from "@/lib/domain";
 import { formatMoney, formatDate, formatHours } from "@/lib/format";
@@ -46,7 +51,9 @@ export default async function ProjectDetailPage({
   const project = await prisma.project.findFirst({
     where: { id, ...projectScopeWhere(user.role, user.id) },
     include: {
-      client: { select: { id: true, name: true, industry: true } },
+      client: {
+        select: { id: true, name: true, industry: true, contractStatus: true, ndaStatus: true },
+      },
       owner: { select: { id: true, fullName: true } },
       stages: { orderBy: { startDate: "asc" } },
       tasks: {
@@ -93,12 +100,89 @@ export default async function ProjectDetailPage({
   ]);
 
   const mayEdit = canWriteProject(user.role, user.id, project);
+  const seesCrm = canRead(user.role, "crm");
 
   const showMoney = canSeeFinancials(user.role);
   const doneTasks = project.tasks.filter((t) => t.status === "DONE").length;
   const totalHours = project.tasks.reduce((sum, t) => sum + t.actualHours, 0);
   const estimatedHours = project.tasks.reduce((sum, t) => sum + (t.estimatedHours ?? 0), 0);
   const openRisks = project.risks.filter((r) => r.status === "OPEN").length;
+
+  // Projekt z wygranej szansy, ktory czeka na uzupelnienie: co wiadomo z CRM
+  // (czytane na zywo z szansy i klienta, nie kopiowane) i czego brakuje.
+  let setup: React.ComponentProps<typeof ProjectSetupBanner> | null = null;
+  if (project.needsSetup) {
+    const [source, contact] = await Promise.all([
+      prisma.opportunity.findUnique({
+        where: { convertedProjectId: project.id },
+        select: {
+          title: true,
+          closedAt: true,
+          source: true,
+          winFactors: true,
+          decisionNote: true,
+          owner: { select: { fullName: true } },
+        },
+      }),
+      // Dane osobowe kontaktu tylko dla rol z dostepem do CRM — konsultant
+      // nie widzi kontaktow klienta w CRM, wiec nie zobaczy ich i tutaj.
+      seesCrm
+        ? prisma.clientContact.findFirst({
+            where: { clientId: project.clientId, anonymizedAt: null },
+            orderBy: [{ isPrimary: "desc" }, { createdAt: "asc" }],
+            select: { fullName: true, position: true, email: true, phone: true },
+          })
+        : null,
+    ]);
+
+    const agreement = (v: string | null) =>
+      v ? labelOf(AGREEMENT_STATUS_LABEL, v) : "nie ustalono";
+    const facts: SetupFact[] = [];
+    if (source?.owner) facts.push({ label: "Sprzedaż prowadził(a)", value: source.owner.fullName });
+    if (source?.closedAt) facts.push({ label: "Zakup", value: formatDate(source.closedAt) });
+    if (source?.source) facts.push({ label: "Kanał", value: labelOf(LEAD_SOURCE_LABEL, source.source) });
+    if (source && source.winFactors.length > 0) {
+      facts.push({
+        label: "Czynniki zakupu",
+        value: source.winFactors.map((f) => labelOf(WIN_FACTOR_LABEL, f)).join(", "),
+      });
+    }
+    if (source?.decisionNote) facts.push({ label: "Komentarz", value: source.decisionNote });
+    facts.push({
+      label: "Umowa / NDA",
+      value: `${agreement(project.client.contractStatus)} / ${agreement(project.client.ndaStatus)}`,
+    });
+    if (contact) {
+      facts.push({
+        label: "Kontakt u klienta",
+        value: [contact.fullName, contact.position, contact.email, contact.phone]
+          .filter(Boolean)
+          .join(" · "),
+      });
+    }
+
+    const inherited = ["nazwa", "klient", "typ usługi", "opiekun"];
+    if (showMoney && project.contractValue !== null) inherited.push("wycena jako wartość umowy");
+    if (project.description) inherited.push("notatki jako opis");
+
+    setup = {
+      projectId: project.id,
+      canEdit: mayEdit,
+      createdAt: formatDate(project.createdAt),
+      source: source
+        ? { title: source.title, href: seesCrm ? `/crm/clients/${project.clientId}` : null }
+        : null,
+      inherited,
+      facts,
+      gaps: projectSetupGaps(
+        {
+          ...project,
+          memberCount: project.members.filter((m) => m.leftAt === null).length,
+        },
+        showMoney,
+      ),
+    };
+  }
 
   return (
     <div className="space-y-6">
@@ -161,6 +245,8 @@ export default async function ProjectDetailPage({
           </Link>
         </div>
       </header>
+
+      {setup && <ProjectSetupBanner {...setup} />}
 
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
         <StatTile

@@ -41,6 +41,22 @@ export default async function CrmPage({
 
   const showMoney = canSeeFinancials(user.role);
 
+  // Projekty z wygranych, ktore wciaz czekaja na uzupelnienie — karta szansy
+  // w kolumnie Zakup linkuje do nich z wyraznym oznaczeniem.
+  const convertedIds = opportunities
+    .map((o) => o.convertedProjectId)
+    .filter((v): v is string => !!v);
+  const pendingSetup = new Set(
+    convertedIds.length === 0
+      ? []
+      : (
+          await prisma.project.findMany({
+            where: { id: { in: convertedIds }, needsSetup: true },
+            select: { id: true },
+          })
+        ).map((p) => p.id),
+  );
+
   return (
     <CrmTabs
       initialTab={zakladka === "pipeline" ? "pipeline" : "klienci"}
@@ -75,6 +91,7 @@ export default async function CrmPage({
         probability: o.probability,
         expectedCloseDate: o.expectedCloseDate ? o.expectedCloseDate.toISOString() : null,
         convertedProjectId: o.convertedProjectId,
+        projectNeedsSetup: !!o.convertedProjectId && pendingSetup.has(o.convertedProjectId),
         winFactors: o.winFactors,
         lossFactors: o.lossFactors,
         decisionNote: o.decisionNote,

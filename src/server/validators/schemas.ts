@@ -172,7 +172,14 @@ export const projectCreateSchema = z
   });
 
 export const projectUpdateSchema = nonEmptyPatch(
-  z.object({ ...projectFields, ragStatus: z.enum(RAG_STATUSES) }).partial(),
+  z
+    .object({
+      ...projectFields,
+      ragStatus: z.enum(RAG_STATUSES),
+      // Tylko w edycji: flage "do uzupełnienia" ustawia zamkniecie szansy, gasi opiekun.
+      needsSetup: z.boolean(),
+    })
+    .partial(),
 ).refine(requireRecurringFields, {
   message: "Abonament wymaga okresu rozliczeniowego i kwoty za okres",
   path: ["recurringAmount"],
@@ -433,6 +440,11 @@ export const opportunityCloseSchema = z
     winFactors: z.array(z.enum(WIN_FACTORS)).max(WIN_FACTORS.length).default([]),
     lossFactors: z.array(z.enum(LOSS_FACTORS)).max(LOSS_FACTORS.length).default([]),
     decisionNote: optionalText,
+    /**
+     * Typ uslugi projektu, ktory powstaje z wygranej. Potrzebny tylko wtedy,
+     * gdy szansa go nie ma — inaczej trasa bierze go z karty szansy.
+     */
+    serviceType: z.enum(SERVICE_TYPES).optional(),
   })
   .refine(
     (v) =>

@@ -160,8 +160,38 @@ Przeliczany po każdej zmianie zadania, terminu projektu i ryzyka.
   projekt dziedziczy klienta i wycenę, etap pipeline'u przekłada się na fazę projektu, klient
   awansuje z PROSPEKT na AKTYWNY, checklista powstaje sama. Kontakty **nie** są kopiowane:
   wiszą przy kliencie, a projekt na niego wskazuje — kopia zrobiłaby drugie źródło prawdy.
-  Ponowna konwersja tej samej szansy kończy się `409`.
+  Ponowna konwersja tej samej szansy kończy się `409`. Od grudnia 2026 projekt zakłada samo
+  zamknięcie szansy na Zakup (sekcja niżej); ręczna konwersja zostaje dla starszych wygranych.
 - Karta klienta z pełną historią współpracy: kontakty, szanse, wszystkie projekty w czasie.
+
+### Zakup zakłada projekt do uzupełnienia — poza specyfikacją v1.0 (grudzień 2026)
+Zamknięcie szansy na **Zakup** (okno „Rozstrzygnij”) w tej samej transakcji zakłada projekt
+([`close/route.ts`](src/app/api/opportunities/[id]/close/route.ts)). Status projektu to
+**Planowany**, a flaga `Project.needsSetup` (migracja `12_projekt_do_uzupelnienia`) oznacza go
+jako „do uzupełnienia”.
+
+- **Z szansy i karty klienta przechodzą:** nazwa, klient, typ usługi, wycena jako wycena
+  i wartość umowy, notatki jako opis. Klient awansuje z Prospektu na Aktywnego, a checklista
+  powstaje z szablonu typu usługi.
+- **Opiekun projektu** to opiekun szansy, a gdy go brak albo jego konto jest nieaktywne —
+  opiekun klienta, w ostateczności osoba zamykająca. Opiekun dostaje powiadomienie
+  „Nowy projekt”, chyba że sam zamknął szansę.
+- **Typ usługi:** jeśli szansa go nie ma, okno prosi o niego, bo od niego zależy checklista.
+  Wybrany typ trafia też na szansę, żeby analiza sprzedaży w Cele i KPI go nie zgubiła.
+- **Terminy, budżet i zespół zostają puste świadomie.** Oczekiwana data zamknięcia szansy
+  to data decyzji klienta, a nie koniec projektu.
+- **Lista Projekty** ma sekcję „Do uzupełnienia” niezależną od filtrów. Każda pozycja pokazuje,
+  czego brakuje (`projectSetupGaps` w [`projectSetup.ts`](src/lib/projectSetup.ts)).
+- **Karta projektu** ma baner z danymi z CRM czytanymi na żywo: kto prowadził sprzedaż, kanał,
+  czynniki zakupu, komentarz, status umowy i NDA, a dla ról z CRM kontakt u klienta. Kontakt
+  nie jest kopiowany, a konsultant go nie widzi, bo nie ma dostępu do CRM.
+- **Flagę gasi przycisk „Uzupełnione”**, dostępny dla opiekuna projektu i Administratora.
+  Samo wypełnienie pól jej nie gasi: niektóre projekty nie mają daty końca, a skład zespołu
+  nie jest polem formularza.
+- **Szansy nie zamyka zwykła edycja.** `PATCH /api/opportunities/[id]` odrzuca status
+  WON/LOST i etapy Zakup/Odmowa (422), bo ominąłby czynniki decyzji i założenie projektu.
+  Dwa równoczesne zamknięcia tej samej szansy dają jedno 200 i jedno 409, a projekt powstaje
+  tylko jeden.
 
 ### Umowa i NDA na karcie klienta — poza specyfikacją v1.0 (grudzień 2026)
 Dwa statusy w nagłówku karty klienta: **Umowa** i **NDA**, każdy Tak / Nie / W trakcie

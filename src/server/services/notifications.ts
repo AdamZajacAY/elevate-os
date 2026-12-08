@@ -16,7 +16,9 @@ export type NotificationKind =
   | "WZMIANKA"
   | "KAMIEN_MILOWY"
   | "FOLLOW_UP"
-  | "PRZYPISANIE";
+  | "PRZYPISANIE"
+  /** Projekt zalozony automatycznie z wygranej szansy — czeka na opiekuna. */
+  | "PROJEKT_DO_UZUPELNIENIA";
 
 /** Tworzy powiadomienie, o ile identyczne nieprzeczytane juz nie wisi w skrzynce. */
 export async function notify(params: {

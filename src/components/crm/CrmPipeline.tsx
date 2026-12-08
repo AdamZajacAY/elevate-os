@@ -21,7 +21,10 @@ import {
 import { formatMoney, formatDate } from "@/lib/format";
 import { NewOpportunityDialog } from "@/components/crm/NewOpportunityDialog";
 import { ConvertDialog } from "@/components/crm/ConvertDialog";
-import { CloseOpportunityDialog } from "@/components/crm/CloseOpportunityDialog";
+import {
+  CloseOpportunityDialog,
+  type CreatedProject,
+} from "@/components/crm/CloseOpportunityDialog";
 import { CrmTaskDialog } from "@/components/crm/CrmTaskDialog";
 
 export type OpportunityRow = {
@@ -34,6 +37,8 @@ export type OpportunityRow = {
   probability: number;
   expectedCloseDate: string | null;
   convertedProjectId: string | null;
+  /** Projekt z tej szansy czeka na uzupelnienie (zalozony automatycznie przy Zakupie). */
+  projectNeedsSetup: boolean;
   winFactors: string[];
   lossFactors: string[];
   decisionNote: string | null;
@@ -80,6 +85,8 @@ export function CrmPipeline({
   const [editing, setEditing] = useState<OpportunityRow | null>(null);
   const [addingTask, setAddingTask] = useState<OpportunityRow | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Projekt zalozony przy ostatnim Zakupie — komunikat z linkiem nad tablica. */
+  const [createdProject, setCreatedProject] = useState<CreatedProject | null>(null);
 
   /** Przesuniecie szansy na kolejny etap — optymistycznie, z cofnieciem przy odmowie. */
   /** Usunięcie szansy — tylko Administrator, tak samo jak w API. */
@@ -135,6 +142,34 @@ export function CrmPipeline({
         <p className="rounded-lg border border-crit bg-crit-soft px-3 py-2 text-[13px] text-crit">
           {error}
         </p>
+      )}
+
+      {createdProject && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 border border-good bg-good-soft px-4 py-2.5 text-[13px]"
+        >
+          <span className="text-ink">
+            Zakup zapisany. W Projektach czeka{" "}
+            <span className="font-mono text-accent">{createdProject.code}</span> „{createdProject.name}”
+            — do uzupełnienia.
+          </span>
+          <span className="flex items-center gap-3">
+            <Link
+              href={`/projects/${createdProject.id}`}
+              className="font-bold text-accent hover:underline"
+            >
+              Uzupełnij projekt →
+            </Link>
+            <button
+              onClick={() => setCreatedProject(null)}
+              aria-label="Zamknij komunikat"
+              className="text-muted hover:text-ink"
+            >
+              ✕
+            </button>
+          </span>
+        </div>
       )}
 
       <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
@@ -314,9 +349,11 @@ export function CrmPipeline({
                         {o.convertedProjectId && (
                           <Link
                             href={`/projects/${o.convertedProjectId}`}
-                            className="mt-2 block text-center font-mono text-[11px] text-accent hover:underline"
+                            className={`mt-2 block text-center font-mono text-[11px] hover:underline ${
+                              o.projectNeedsSetup ? "font-bold text-warn" : "text-accent"
+                            }`}
                           >
-                            → projekt
+                            {o.projectNeedsSetup ? "→ projekt do uzupełnienia" : "→ projekt"}
                           </Link>
                         )}
                       </>
@@ -395,8 +432,9 @@ export function CrmPipeline({
           opportunity={closing}
           showMoney={showMoney}
           onClose={() => setClosing(null)}
-          onClosed={() => {
+          onClosed={(project) => {
             setClosing(null);
+            setCreatedProject(project);
             router.refresh();
           }}
         />
