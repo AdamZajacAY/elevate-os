@@ -29,15 +29,18 @@ export type CreatedProject = { id: string; code: string; name: string };
 export function CloseOpportunityDialog({
   opportunity,
   showMoney,
+  initialOutcome,
   onClose,
   onClosed,
 }: {
   opportunity: OpportunityRow;
   showMoney: boolean;
+  /** Wynik wybrany z gory — po przeciagnieciu karty na kolumne Zakup albo Odmowa. */
+  initialOutcome?: "WON" | "LOST";
   onClose: () => void;
   onClosed: (createdProject: CreatedProject | null) => void;
 }) {
-  const [outcome, setOutcome] = useState<"WON" | "LOST" | null>(null);
+  const [outcome, setOutcome] = useState<"WON" | "LOST" | null>(initialOutcome ?? null);
   const [factors, setFactors] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [serviceType, setServiceType] = useState(opportunity.serviceType ?? "");

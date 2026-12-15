@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/Card";
+import { MoveArrow } from "@/components/ui/MoveArrow";
 import { Pill, priorityTone } from "@/components/ui/Pill";
 import { EmptyState } from "@/components/ui/EmptyState";
 import {
@@ -466,31 +467,12 @@ function MoveButton({
   target: TaskStatus | null;
   onMove: (status: TaskStatus) => void;
 }) {
-  const label = `Przesuń ${direction === "left" ? "w lewo" : "w prawo"}${
-    target ? `: ${TASK_STATUS_LABEL[target]}` : ""
-  }`;
   return (
-    <button
-      type="button"
-      disabled={!target}
+    <MoveArrow
+      direction={direction}
+      targetLabel={target ? TASK_STATUS_LABEL[target] : null}
       onClick={() => target && onMove(target)}
-      aria-label={label}
-      title={target ? label : undefined}
-      className="flex h-[26px] w-[26px] shrink-0 items-center justify-center border border-border bg-bg text-ink-soft hover:border-accent hover:text-accent disabled:pointer-events-none disabled:opacity-30"
-    >
-      <svg
-        viewBox="0 0 16 16"
-        width="12"
-        height="12"
-        aria-hidden="true"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="square"
-      >
-        <path d={direction === "left" ? "M10 3 5 8l5 5" : "M6 3l5 5-5 5"} />
-      </svg>
-    </button>
+    />
   );
 }
 

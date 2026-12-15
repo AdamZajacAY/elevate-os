@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Pill } from "@/components/ui/Pill";
+import { MoveArrow } from "@/components/ui/MoveArrow";
 import { readError } from "@/components/crm/Dialog";
 import {
   OPPORTUNITY_STAGES,
@@ -26,6 +27,12 @@ import {
   type CreatedProject,
 } from "@/components/crm/CloseOpportunityDialog";
 import { CrmTaskDialog } from "@/components/crm/CrmTaskDialog";
+
+/** Typ danych przeciaganej karty szansy — Firefox nie zacznie przeciagania bez `setData`. */
+const DRAG_TYPE = "application/x-elevate-opportunity";
+
+/** Etapy otwarte — po nich szansa chodzi swobodnie; do koncowych wchodzi przez rozstrzygniecie. */
+const OPEN_STAGES = OPPORTUNITY_STAGES.filter((s) => !isTerminalStage(s));
 
 export type OpportunityRow = {
   id: string;
@@ -78,19 +85,42 @@ export function CrmPipeline({
   const router = useRouter();
   const [rows, setRows] = useState(opportunities);
 
+  // Kolejka zmian etapu per szansa: szybkie klikniecia strzalek ida do serwera po kolei,
+  // bo rownolegle odpowiedzi moglyby przyjsc w innej kolejnosci.
+  const pending = useRef(new Map<string, Promise<void>>());
+  // Etapy zmienione na tablicy, ktorych serwer jeszcze nie potwierdzil — odswiezenie
+  // po pierwszym ruchu potrafi przyjsc juz po drugim i cofaloby karte o kolumne.
+  const optimistic = useRef(new Map<string, OpportunityStage>());
+
   // Stan kliencki musi nadazac za odswiezeniem serwera — inaczej nowa szansa
-  // nie pojawia sie na tablicy po zamknieciu okna.
-  useEffect(() => setRows(opportunities), [opportunities]);
+  // nie pojawia sie na tablicy po zamknieciu okna. Niepotwierdzone ruchy zostaja na wierzchu.
+  useEffect(() => {
+    setRows(
+      opportunities.map((o) => {
+        const want = optimistic.current.get(o.id);
+        if (want === undefined) return o;
+        if (o.status !== "OPEN" || (o.stage === want && !pending.current.has(o.id))) {
+          optimistic.current.delete(o.id);
+          return o;
+        }
+        return { ...o, stage: want };
+      }),
+    );
+  }, [opportunities]);
   const [newOpen, setNewOpen] = useState(false);
   const [converting, setConverting] = useState<OpportunityRow | null>(null);
   const [closing, setClosing] = useState<OpportunityRow | null>(null);
+  /** Wynik wybrany przeciagnieciem na Zakup / Odmowe — okno otwiera sie z nim. */
+  const [closingOutcome, setClosingOutcome] = useState<"WON" | "LOST" | undefined>(undefined);
+  // Przeciaganie: ktora karta jest w drodze i nad ktora kolumna wisi — do podswietlenia celu.
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [overStage, setOverStage] = useState<OpportunityStage | null>(null);
   const [editing, setEditing] = useState<OpportunityRow | null>(null);
   const [addingTask, setAddingTask] = useState<OpportunityRow | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** Projekt zalozony przy ostatnim Zakupie — komunikat z linkiem nad tablica. */
   const [createdProject, setCreatedProject] = useState<CreatedProject | null>(null);
 
-  /** Przesuniecie szansy na kolejny etap — optymistycznie, z cofnieciem przy odmowie. */
   /** Usunięcie szansy — tylko Administrator, tak samo jak w API. */
   async function removeOpportunity(id: string) {
     setError(null);
@@ -103,23 +133,63 @@ export function CrmPipeline({
     router.refresh();
   }
 
-  async function moveStage(id: string, stage: OpportunityStage) {
-    const before = rows;
+  /** Okno rozstrzygniecia, opcjonalnie z wybranym wynikiem. */
+  function openClosing(o: OpportunityRow, outcome?: "WON" | "LOST") {
+    setClosingOutcome(outcome);
+    setClosing(o);
+  }
+
+  /**
+   * Przesuniecie szansy na inny etap (przeciagniecie, strzalka, lista etapow).
+   * Etap koncowy nie zmienia sie od razu: otwiera okno rozstrzygniecia z wybranym
+   * wynikiem, bo zakup i odmowa wymagaja czynnikow decyzji, a zakup zaklada projekt.
+   * Etapy otwarte — optymistycznie, z cofnieciem tylko tej karty przy odmowie serwera.
+   */
+  function moveStage(id: string, stage: OpportunityStage) {
+    const current = rows.find((o) => o.id === id);
+    if (!current || current.status !== "OPEN" || current.stage === stage) return;
+    if (isTerminalStage(stage)) {
+      openClosing(current, stage === "ZAKUP" ? "WON" : "LOST");
+      return;
+    }
+
+    const from = current.stage as OpportunityStage;
+    optimistic.current.set(id, stage);
     setRows((prev) => prev.map((o) => (o.id === id ? { ...o, stage } : o)));
     setError(null);
 
-    const res = await fetch(`/api/opportunities/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ stage }),
+    const revert = (message: string) => {
+      optimistic.current.delete(id);
+      setRows((prev) => prev.map((o) => (o.id === id ? { ...o, stage: from } : o)));
+      setError(message);
+    };
+    const send = async () => {
+      try {
+        const res = await fetch(`/api/opportunities/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ stage }),
+        });
+        if (res.ok) return;
+        revert(await readError(res, "Nie udało się przesunąć szansy."));
+      } catch {
+        revert("Brak połączenia z serwerem — szansa nie została przesunięta.");
+      }
+    };
+
+    const job = (pending.current.get(id) ?? Promise.resolve()).then(send);
+    pending.current.set(id, job);
+    void job.then(() => {
+      // Odswiezenie dopiero po ostatnim ruchu tej szansy.
+      if (pending.current.get(id) !== job) return;
+      pending.current.delete(id);
+      router.refresh();
     });
-    if (!res.ok) {
-      setRows(before);
-      const body = await res.json().catch(() => ({}));
-      setError(body.error ?? "Nie udało się przesunąć szansy.");
-      return;
-    }
-    router.refresh();
+  }
+
+  function endDrag() {
+    setDraggingId(null);
+    setOverStage(null);
   }
 
   const open = rows.filter((o) => o.status === "OPEN");
@@ -128,8 +198,8 @@ export function CrmPipeline({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[13px] text-muted">
-          Pipeline uporządkowany według etapów metody Elevate — jeden klient może przejść przez
-          wszystkie cztery w czasie.
+          Przeciągnij kartę do innego etapu albo użyj strzałek ‹ ›. Upuszczenie na Zakup albo
+          Odmowę otwiera rozstrzygnięcie.
         </p>
         <button
           onClick={() => setNewOpen(true)}
@@ -183,7 +253,35 @@ export function CrmPipeline({
           const stageValue = stageRows.reduce((sum, o) => sum + (o.value ?? 0), 0);
 
           return (
-            <div key={stage} className="min-w-0">
+            <div
+              key={stage}
+              // Cala kolumna jest celem upuszczenia — siatka rozciaga ja do wysokosci najdluzszej.
+              onDragOver={(e) => {
+                // Tylko nasze karty, nie pliki ani zaznaczony tekst — po typie danych,
+                // bo pierwszy dragover potrafi przyjsc, zanim React zapisze `draggingId`.
+                if (!Array.from(e.dataTransfer.types).includes(DRAG_TYPE)) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (overStage !== stage) setOverStage(stage);
+              }}
+              onDragLeave={(e) => {
+                // dragleave leci tez przy wejsciu na karte wewnatrz kolumny — te pomijamy.
+                if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                setOverStage((s) => (s === stage ? null : s));
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                const id = e.dataTransfer.getData(DRAG_TYPE) || draggingId;
+                endDrag();
+                if (id) moveStage(id, stage);
+              }}
+              data-stage={stage}
+              className={`min-w-0 pb-2 transition-colors ${
+                overStage === stage
+                  ? "bg-accent-soft outline-2 outline-offset-2 outline-dashed outline-accent"
+                  : ""
+              }`}
+            >
               <div
                 style={{ borderTopColor: OPPORTUNITY_STAGE_COLOR[stage] }}
                 className="mb-2 rounded-xl border-t-[3px] bg-surface px-3 py-2.5 shadow-card"
@@ -201,14 +299,34 @@ export function CrmPipeline({
               </div>
 
               <div className="space-y-2">
-                {stageRows.map((o) => (
+                {stageRows.map((o) => {
+                  const movable = o.status === "OPEN";
+                  // Sasiednie etapy — cele strzalek. Za ostatnim otwartym jest Zakup:
+                  // strzalka w prawo otwiera wtedy rozstrzygniecie z wybranym zakupem.
+                  const index = OPEN_STAGES.indexOf(o.stage as OpportunityStage);
+                  const prev = index > 0 ? OPEN_STAGES[index - 1] : null;
+                  const next: OpportunityStage | null =
+                    index < 0 ? null : (OPEN_STAGES[index + 1] ?? "ZAKUP");
+                  return (
                   <div
                     key={o.id}
-                    className="rounded-xl border border-border bg-surface p-3 shadow-card"
+                    data-opportunity={o.id}
+                    draggable={movable}
+                    onDragStart={(e) => {
+                      if (!movable) return;
+                      e.dataTransfer.setData(DRAG_TYPE, o.id);
+                      e.dataTransfer.effectAllowed = "move";
+                      setDraggingId(o.id);
+                    }}
+                    onDragEnd={endDrag}
+                    className={`rounded-xl border border-border bg-surface p-3 shadow-card ${
+                      movable ? "cursor-grab active:cursor-grabbing" : ""
+                    } ${draggingId === o.id ? "opacity-40" : ""}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <Link
                         href={`/crm/clients/${o.clientId}`}
+                        draggable={false}
                         className="font-mono text-[10px] text-accent hover:underline"
                       >
                         {o.clientName}
@@ -275,6 +393,7 @@ export function CrmPipeline({
                         {o.openTasks > 0 ? (
                           <Link
                             href={`/crm/clients/${o.clientId}`}
+                            draggable={false}
                             className={
                               o.overdueTasks > 0
                                 ? "font-semibold text-crit hover:underline"
@@ -300,21 +419,37 @@ export function CrmPipeline({
                       </div>
                     )}
 
-                    {!isTerminalStage(stage) && (
-                      <select
-                        value={o.stage}
-                        onChange={(e) => moveStage(o.id, e.target.value as OpportunityStage)}
-                        aria-label={`Zmień etap szansy ${o.title}`}
-                        className="mt-2.5 w-full rounded-lg border border-border bg-bg px-2 py-1 text-[11.5px] text-ink-soft outline-none focus:border-accent"
-                      >
-                        {/* Do etapow koncowych wchodzi sie wylacznie przez rozstrzygniecie
-                            z czynnikami — dlatego nie ma ich na liscie. */}
-                        {OPPORTUNITY_STAGES.filter((x) => !isTerminalStage(x)).map((x) => (
-                          <option key={x} value={x}>
-                            {OPPORTUNITY_STAGE_LABEL[x]}
-                          </option>
-                        ))}
-                      </select>
+                    {movable && (
+                      <div className="mt-2.5 flex items-center gap-1">
+                        <MoveArrow
+                          direction="left"
+                          targetLabel={prev ? OPPORTUNITY_STAGE_LABEL[prev] : null}
+                          onClick={() => prev && moveStage(o.id, prev)}
+                        />
+                        <select
+                          value={o.stage}
+                          onChange={(e) => moveStage(o.id, e.target.value as OpportunityStage)}
+                          aria-label={`Zmień etap szansy ${o.title}`}
+                          className="h-[26px] min-w-0 flex-1 rounded-lg border border-border bg-bg px-2 py-0 text-[11.5px] text-ink-soft outline-none focus:border-accent"
+                        >
+                          {/* Do etapow koncowych wchodzi sie wylacznie przez rozstrzygniecie
+                              z czynnikami — dlatego nie ma ich na liscie. */}
+                          {OPEN_STAGES.map((x) => (
+                            <option key={x} value={x}>
+                              {OPPORTUNITY_STAGE_LABEL[x]}
+                            </option>
+                          ))}
+                        </select>
+                        <MoveArrow
+                          direction="right"
+                          targetLabel={
+                            next
+                              ? `${OPPORTUNITY_STAGE_LABEL[next]}${isTerminalStage(next) ? " (rozstrzygnięcie)" : ""}`
+                              : null
+                          }
+                          onClick={() => next && moveStage(o.id, next)}
+                        />
+                      </div>
                     )}
 
                     {isTerminalStage(stage) ? (
@@ -361,18 +496,23 @@ export function CrmPipeline({
                       </>
                     ) : (
                       <button
-                        onClick={() => setClosing(o)}
+                        onClick={() => openClosing(o)}
                         className="mt-2 w-full rounded-lg bg-accent-deep px-2 py-1.5 text-[11.5px] font-bold text-on-accent hover:opacity-90"
                       >
                         Rozstrzygnij
                       </button>
                     )}
                   </div>
-                ))}
+                  );
+                })}
 
                 {stageRows.length === 0 && (
                   <div className="rounded-xl border border-dashed border-border px-3 py-5 text-center text-[12px] text-muted">
-                    pusto
+                    {draggingId
+                      ? isTerminalStage(stage)
+                        ? "upuść — rozstrzygnięcie"
+                        : "upuść tutaj"
+                      : "pusto"}
                   </div>
                 )}
               </div>
@@ -436,6 +576,7 @@ export function CrmPipeline({
         <CloseOpportunityDialog
           opportunity={closing}
           showMoney={showMoney}
+          initialOutcome={closingOutcome}
           onClose={() => setClosing(null)}
           onClosed={(project) => {
             setClosing(null);

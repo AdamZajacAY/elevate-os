@@ -162,6 +162,13 @@ Przeliczany po każdej zmianie zadania, terminu projektu i ryzyka.
   wiszą przy kliencie, a projekt na niego wskazuje — kopia zrobiłaby drugie źródło prawdy.
   Ponowna konwersja tej samej szansy kończy się `409`. Od grudnia 2026 projekt zakłada samo
   zamknięcie szansy na Zakup (sekcja niżej); ręczna konwersja zostaje dla starszych wygranych.
+- **Przesuwanie szans w pipeline** (grudzień 2026) — jak na tablicy zadań: przeciągnięcie karty
+  do innej kolumny, strzałki ‹ › do sąsiedniego etapu (działają też na telefonie) albo lista
+  etapów. Zmiana jest optymistyczna, szybkie kliknięcia idą do serwera po kolei, a odmowa
+  serwera cofa tylko tę jedną kartę z komunikatem. Kolumny Zakup i Odmowa nie przyjmują karty
+  wprost: upuszczenie na nie (albo › z ostatniego otwartego etapu) otwiera okno rozstrzygnięcia
+  z wybranym wynikiem, bo Zakup zakłada projekt i wymaga potwierdzenia. Zamkniętych szans nie
+  da się przesuwać. Konsultant przesuwa tylko szanse, którymi zarządza.
 - Karta klienta z pełną historią współpracy: kontakty, szanse, wszystkie projekty w czasie.
 
 ### Zakup zakłada projekt do uzupełnienia — poza specyfikacją v1.0 (grudzień 2026)
