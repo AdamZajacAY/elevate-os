@@ -333,6 +333,35 @@ pierwszego terminu, w czasie polskim — call o 10:00 zostaje o 10:00 po zmianie
 - Logika reguły: [`src/lib/recurrence.ts`](src/lib/recurrence.ts) (wspólna dla serwera
   i formularzy), generator: [`taskSeries.ts`](src/server/services/taskSeries.ts).
 
+### Import zadań z CSV i Excela — poza specyfikacją v1.0 (grudzień 2026)
+- **Gdzie:** Zadania → **Importuj** (projekt dla wierszy bez kodu wybiera się w oknie) i karta
+  projektu → Zadania → **Importuj** (projekt jest stały). Importuje zadania, spotkania i calle
+  projektowe; zadań sprzedażowych (CRM) import nie obsługuje.
+- **Szablon XLSX** (`/api/tasks/import/template`) ma trzy arkusze: „Zadania” z listami
+  rozwijanymi (rodzaj, status, priorytet, projekt, etap, wykonawca), „Instrukcja” z opisem
+  kolumn i przykładami z prawdziwych danych oraz „Słowniki” z projektami, etapami i osobami,
+  które import rozpozna. Słowniki biorą tylko projekty w zasięgu pobierającego. Szablon CSV to
+  sam wiersz nagłówków (UTF-8 z BOM, średnik).
+- **Kolumny:** Tytuł (wymagany), Projekt (kod albo nazwa), Etap (nazwa z harmonogramu projektu),
+  Rodzaj, Status, Priorytet, Wykonawca i Współpracownicy (e-mail albo imię i nazwisko), Start,
+  Termin, Godziny szacowane, Miejsce / link, Opis. Nagłówki i wartości rozpoznawane bez względu
+  na wielkość liter i ogonki; nieznane kolumny są pomijane z ostrzeżeniem.
+- **Dwa kroki:** podgląd waliduje każdy wiersz tymi samymi regułami co `POST /api/tasks`
+  (zakres projektu, aktywni użytkownicy, spójny termin, ten sam schemat Zod) i pokazuje błędy
+  z numerem wiersza z arkusza. Zapis idzie tylko przy pliku bez błędów — wszystkie wiersze
+  w jednej transakcji albo żaden, żeby poprawiony plik dało się wczytać ponownie bez dubli.
+  Ostrzeżenia (tytuł już jest w projekcie, termin poza ramami etapu) nie blokują zapisu.
+- **Daty:** komórki dat Excela, `RRRR-MM-DD` albo `DD.MM.RRRR`, z godziną lub bez (czas polski).
+  Spotkanie z samym początkiem dostaje koniec jak w oknie dodawania (60 min, call 30 min).
+- **Po zapisie:** jedno zbiorcze powiadomienie na osobę (przy jednym zadaniu — jak przy ręcznym
+  przypisaniu), jeden wpis `IMPORT` w dzienniku audytu z kodami zadań, przeliczenie RAG,
+  wysyłka spotkań i calli do Kalendarza Google.
+- **Formaty bez zewnętrznej biblioteki:** XLSX czyta i zapisuje
+  [`src/server/spreadsheet/`](src/server/spreadsheet/) (ZIP przez `node:zlib`), CSV rozpoznaje
+  kodowanie (UTF-8, UTF-16, Windows-1250 ze starszego Excela) i separator (`;`, `,`, tabulator).
+  Stary binarny format **.xls (Excel 97–2003) nie jest obsługiwany** — import prosi o zapisanie
+  pliku jako XLSX albo CSV. Limity: 2 MB i 500 wierszy na plik.
+
 ### Dashboard finansowy (spec 04) — Faza 3
 [`src/server/services/finance.ts`](src/server/services/finance.ts):
 - **Rentowność** per projekt i per klient: wartość umowy vs. koszt pracy (godziny × stawka

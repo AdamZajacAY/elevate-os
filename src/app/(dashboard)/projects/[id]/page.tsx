@@ -11,6 +11,7 @@ import { EditProjectButton } from "@/components/projects/EditProjectButton";
 import { Milestones } from "@/components/projects/Milestones";
 import { Risks } from "@/components/projects/Risks";
 import { ProjectStages } from "@/components/projects/ProjectStages";
+import { ImportTasksButton } from "@/components/tasks/ImportTasksButton";
 import { ProjectTeam } from "@/components/projects/ProjectTeam";
 import { MeetingNotes } from "@/components/projects/MeetingNotes";
 import { StatusReports } from "@/components/projects/StatusReports";
@@ -319,12 +320,19 @@ export default async function ProjectDetailPage({
             title="Zadania"
             subtitle={`${project.tasks.length} pozycji`}
             action={
-              <Link
-                href={`/tasks?projekt=${project.id}`}
-                className="text-[12.5px] font-semibold text-accent"
-              >
-                Tablica →
-              </Link>
+              <div className="flex items-center gap-3">
+                {project.status !== "CLOSED" && (
+                  <ImportTasksButton
+                    project={{ id: project.id, code: project.code, name: project.name }}
+                  />
+                )}
+                <Link
+                  href={`/tasks?projekt=${project.id}`}
+                  className="text-[12.5px] font-semibold text-accent"
+                >
+                  Tablica →
+                </Link>
+              </div>
             }
           />
           <div className="p-3">

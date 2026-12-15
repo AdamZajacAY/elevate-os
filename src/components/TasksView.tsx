@@ -20,6 +20,7 @@ import { OverdueBadge, OVERDUE_CARD } from "@/components/tasks/Overdue";
 import { RecurringTag, TaskKindTag } from "@/components/tasks/TaskKind";
 import { WhenLines } from "@/components/tasks/When";
 import { NewTaskDialog } from "@/components/NewTaskDialog";
+import { ImportTasksDialog } from "@/components/tasks/ImportTasksDialog";
 
 export type TaskRow = {
   id: string;
@@ -128,6 +129,7 @@ export function TasksView({
     );
   }, [tasks]);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [allOccurrences, setAllOccurrences] = useState(false);
 
@@ -235,13 +237,22 @@ export function TasksView({
             )}
           </p>
         </div>
-        <button
-          onClick={() => setDialogOpen(true)}
-          disabled={projects.length === 0}
-          className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90 disabled:opacity-40"
-        >
-          Nowe zadanie
-        </button>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setImportOpen(true)}
+            disabled={projects.length === 0}
+            className="rounded-lg border border-border px-4 py-2 text-[13.5px] font-semibold text-ink-soft hover:bg-surface-2 disabled:opacity-40"
+          >
+            Importuj
+          </button>
+          <button
+            onClick={() => setDialogOpen(true)}
+            disabled={projects.length === 0}
+            className="rounded-lg bg-accent-deep px-4 py-2 text-[13.5px] font-bold text-on-accent hover:opacity-90 disabled:opacity-40"
+          >
+            Nowe zadanie
+          </button>
+        </div>
       </header>
 
       <div className="flex flex-wrap items-center gap-2.5">
@@ -353,6 +364,15 @@ export function TasksView({
             setDialogOpen(false);
             router.refresh();
           }}
+        />
+      )}
+
+      {importOpen && (
+        <ImportTasksDialog
+          projects={projects}
+          defaultProjectId={projectId && projectId !== CRM_FILTER ? projectId : ""}
+          onClose={() => setImportOpen(false)}
+          onImported={() => router.refresh()}
         />
       )}
     </div>
