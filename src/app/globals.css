@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* ELEVATE OS — identyfikacja wizualna AdviseYou.
-   Granat #0E1F44 + niebieski #4788F2 + biel, Space Grotesk na tytuly i etykiety,
+   Granat #0E1F44 + niebieski #4788F2, Space Grotesk na tytuly i etykiety,
    Outfit na tekst, ostre narozniki, bez cieni.
    Motyw jasny na :root, ciemny przez media query oraz [data-theme="dark"],
    zeby przelacznik wygrywal w obu kierunkach. */
@@ -11,10 +11,14 @@
      listy rozwijane, kalendarz pola daty, paski przewijania. Bez tego w ciemnym
      motywie otwarta lista wyboru byla bialym prostokatem. */
   color-scheme: light;
-  --bg: #f6f8fc;
-  --surface: #ffffff;
-  --surface-2: #f0f3f9;
-  --border: #e2e6ee;
+  /* Jasny motyw matowy: chlodne szarosci zamiast czystej bieli. Karty swieca
+     ok. 14% slabiej niz #fff, tlo strony jest o ton ciemniejsze od kart — przy
+     calodziennej pracy ekran mniej razi, a tekst zachowuje kontrast WCAG AA
+     (drobny tekst co najmniej 4,5:1 na kazdej z trzech powierzchni). */
+  --bg: #e3e5e9;
+  --surface: #eeeff1;
+  --surface-2: #e6e8eb;
+  --border: #d0d4da;
   --ink: #0e1f44;
   --ink-soft: #3c4866;
   --muted: #55607a;
@@ -34,12 +38,14 @@
   --stage-2: #4788f2;
   --stage-3: #1f4fa8;
   --stage-4: #0e1f44;
-  --good: #1a7f55;
-  --good-soft: rgba(26, 127, 85, 0.1);
-  --warn: #96690d;
-  --warn-soft: rgba(150, 105, 13, 0.1);
-  --crit: #b4452b;
-  --crit-soft: rgba(180, 69, 43, 0.1);
+  /* Statusy o ton ciemniejsze niz na bieli — na szarym tle i ich wlasnym
+     polprzezroczystym podkladzie jasniejsze odcienie spadaly ponizej 4,5:1. */
+  --good: #146b47;
+  --good-soft: rgba(20, 107, 71, 0.1);
+  --warn: #7a5608;
+  --warn-soft: rgba(122, 86, 8, 0.1);
+  --crit: #9e3a22;
+  --crit-soft: rgba(158, 58, 34, 0.1);
   --shadow: none;
 }
 

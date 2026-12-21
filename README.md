@@ -425,11 +425,16 @@ natywne kontrolki (listy, kalendarz pola daty) — dlatego zniknął dawny `filt
 kalendarza, który razem z `color-scheme: dark` odwracał ją na czarną.
 
 ### Identyfikacja wizualna AdviseYou
-Wygląd idzie za materiałami marki: granat `#0E1F44`, niebieski `#4788F2`, biel, ostre narożniki,
+Wygląd idzie za materiałami marki: granat `#0E1F44`, niebieski `#4788F2`, ostre narożniki,
 bez cieni. Wszystkie kolory są tokenami w [`src/app/globals.css`](src/app/globals.css), osobno dla
 jasnego i ciemnego motywu. Komponenty nie mają wpisanych kolorów.
-- **Dwa niebieskie.** `text-accent` to granat pośredni `#1F4FA8`, bo jasny niebieski ma na bieli
-  za słaby kontrast dla drobnego tekstu. `bg-brand` to niebieski marki `#4788F2` na paski,
+- **Matowy jasny motyw (grudzień 2026).** Zamiast czystej bieli chłodne szarości: tło strony
+  `#E3E5E9`, karty `#EEEFF1`, nagłówki tabel i pola `#E6E8EB`, obramowania `#D0D4DA`. Ekran
+  mniej razi przy całodziennej pracy. Kolory statusów (zielony, bursztynowy, czerwony) są o ton
+  ciemniejsze niż na bieli, żeby drobny tekst miał co najmniej 4,5:1 na każdej powierzchni.
+  Wydruk raportu executive zostaje na białym papierze.
+- **Dwa niebieskie.** `text-accent` to granat pośredni `#1F4FA8`, bo jasny niebieski ma na jasnym
+  tle za słaby kontrast dla drobnego tekstu. `bg-brand` to niebieski marki `#4788F2` na paski,
   wykresy i kropki.
 - **Przyciski główne.** `bg-accent-deep text-on-accent` daje granat z białym napisem; w ciemnym
   motywie niebieski z granatowym.
