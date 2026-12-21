@@ -1,11 +1,12 @@
 import { withAuth, ok, fail } from "@/server/api";
-import { IMPORT_MAX_BYTES, tasksWord } from "@/lib/taskImport";
+import { IMPORT_MAX_BYTES, importSummary } from "@/lib/taskImport";
 import { commitImport, prepareImport } from "@/server/services/taskImport";
 
 /**
- * Import zadan z pliku CSV / XLSX (multipart: `file`, `defaultProjectId`, `commit`).
- * Bez `commit=1` zwraca podglad i niczego nie zapisuje. Z `commit=1` zapisuje —
- * tylko gdy kazdy wiersz jest poprawny; inaczej 422 z tym samym podgladem.
+ * Import zadan i pozycji checklisty z pliku CSV / XLSX (multipart: `file`,
+ * `defaultProjectId`, `commit`). Bez `commit=1` zwraca podglad i niczego nie zapisuje.
+ * Z `commit=1` zapisuje — tylko gdy kazdy wiersz obu czesci jest poprawny;
+ * inaczej 422 z tym samym podgladem.
  */
 export const POST = withAuth("tasks", async (user, req) => {
   const form = await req.formData().catch(() => null);
@@ -29,8 +30,9 @@ export const POST = withAuth("tasks", async (user, req) => {
   if (!commit) return ok(prepared.preview);
 
   const { preview } = prepared;
-  if (preview.valid !== preview.total) {
-    const bad = preview.total - preview.valid;
+  const bad =
+    preview.total - preview.valid + (preview.checklist ? preview.checklist.total - preview.checklist.valid : 0);
+  if (bad > 0) {
     return fail(
       422,
       `${bad} ${bad === 1 ? "wiersz ma" : "wiersze mają"} błędy — popraw plik i wczytaj go ponownie.`,
@@ -38,13 +40,14 @@ export const POST = withAuth("tasks", async (user, req) => {
     );
   }
 
-  const result = await commitImport(user, prepared.resolved, fileName);
+  const result = await commitImport(user, prepared.resolved, prepared.checklist, fileName);
   return ok(
     {
       created: result.codes.length,
       codes: result.codes,
       projectIds: result.projectIds,
-      message: `Zaimportowano ${result.codes.length} ${tasksWord(result.codes.length)}.`,
+      checklistCreated: result.checklistCount,
+      message: `Zaimportowano ${importSummary(result.codes.length, result.checklistCount)}.`,
     },
     201,
   );

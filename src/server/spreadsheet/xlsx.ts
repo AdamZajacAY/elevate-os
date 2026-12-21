@@ -76,11 +76,16 @@ function resolveTarget(target: string): string {
   return out.join("/");
 }
 
-/**
- * Czyta arkusz o podanej nazwie (bez wzgledu na wielkosc liter), a gdy go nie ma —
- * pierwszy arkusz skoroszytu.
- */
-export function readXlsx(buf: Buffer, preferredSheet?: string): SheetData {
+export type Workbook = {
+  /** Nazwy arkuszy w kolejnosci ze skoroszytu. */
+  sheetNames: string[];
+  date1904: boolean;
+  /** Wiersze arkusza o nazwie (bez wzgledu na wielkosc liter) albo null, gdy go nie ma. */
+  read: (name: string) => Cell[][] | null;
+};
+
+/** Otwiera skoroszyt; arkusze czyta dopiero `read`, wiec nieuzywane nie kosztuja. */
+export function openXlsx(buf: Buffer): Workbook {
   const zip = openZip(buf);
   const workbook = readText(zip, "xl/workbook.xml");
   if (!workbook) throw new ZipError("To archiwum nie jest skoroszytem Excel (brak xl/workbook.xml)");
@@ -102,8 +107,6 @@ export function readXlsx(buf: Buffer, preferredSheet?: string): SheetData {
   }
   if (sheets.length === 0) throw new ZipError("Skoroszyt nie ma arkuszy");
 
-  const wanted = preferredSheet?.toLowerCase();
-  const sheet = sheets.find((s) => s.name.toLowerCase() === wanted) ?? sheets[0];
   const date1904 = /<(?:\w+:)?workbookPr\b[^>]*\bdate1904\s*=\s*["'](?:1|true)["']/.test(workbook);
 
   const shared: string[] = [];
@@ -114,9 +117,29 @@ export function readXlsx(buf: Buffer, preferredSheet?: string): SheetData {
     }
   }
 
-  const xml = readText(zip, sheet.path);
-  if (!xml) throw new ZipError(`Brak danych arkusza „${sheet.name}”`);
+  function read(name: string): Cell[][] | null {
+    const sheet = sheets.find((s) => s.name.toLowerCase() === name.toLowerCase());
+    if (!sheet) return null;
+    const xml = readText(zip, sheet.path);
+    if (!xml) throw new ZipError(`Brak danych arkusza „${sheet.name}”`);
+    return parseSheetXml(xml, shared);
+  }
 
+  return { sheetNames: sheets.map((s) => s.name), date1904, read };
+}
+
+/**
+ * Czyta arkusz o podanej nazwie (bez wzgledu na wielkosc liter), a gdy go nie ma —
+ * pierwszy arkusz skoroszytu.
+ */
+export function readXlsx(buf: Buffer, preferredSheet?: string): SheetData {
+  const book = openXlsx(buf);
+  const wanted = preferredSheet?.toLowerCase();
+  const sheetName = book.sheetNames.find((n) => n.toLowerCase() === wanted) ?? book.sheetNames[0];
+  return { sheetName, rows: book.read(sheetName) ?? [], date1904: book.date1904 };
+}
+
+function parseSheetXml(xml: string, shared: string[]): Cell[][] {
   const rows: Cell[][] = [];
   let rowIndex = -1;
   for (const rm of xml.matchAll(
@@ -164,8 +187,7 @@ export function readXlsx(buf: Buffer, preferredSheet?: string): SheetData {
   }
 
   // Dziury po pustych wierszach i komorkach jako null — prostsze dalsze przetwarzanie.
-  const dense = Array.from(rows, (row) => Array.from(row ?? [], (c) => (c === undefined ? null : c)));
-  return { sheetName: sheet.name, rows: dense, date1904 };
+  return Array.from(rows, (row) => Array.from(row ?? [], (c) => (c === undefined ? null : c)));
 }
 
 /**

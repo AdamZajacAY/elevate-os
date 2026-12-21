@@ -132,6 +132,24 @@ export async function notifyTaskPeople(params: {
   }
 }
 
+/**
+ * Etap musi nalezec do projektu zadania. Bez tego sprawdzenia id etapu z innego
+ * projektu przypinalo zadanie do cudzego harmonogramu.
+ */
+export async function checkTaskStage(
+  stageId: string,
+  projectId: string | null,
+): Promise<{ status: number; error: string } | null> {
+  const stage = await prisma.projectStage.findUnique({
+    where: { id: stageId },
+    select: { projectId: true },
+  });
+  if (!stage || stage.projectId !== projectId) {
+    return { status: 422, error: "Etap nie należy do projektu tego zadania" };
+  }
+  return null;
+}
+
 // ── Termin od-do, spotkania i calle ─────────────────────────────────────────
 
 /**

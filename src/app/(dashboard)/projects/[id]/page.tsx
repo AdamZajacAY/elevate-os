@@ -11,7 +11,7 @@ import { EditProjectButton } from "@/components/projects/EditProjectButton";
 import { Milestones } from "@/components/projects/Milestones";
 import { Risks } from "@/components/projects/Risks";
 import { ProjectStages } from "@/components/projects/ProjectStages";
-import { ImportTasksButton } from "@/components/tasks/ImportTasksButton";
+import { ProjectTaskActions } from "@/components/tasks/ProjectTaskActions";
 import { ProjectTeam } from "@/components/projects/ProjectTeam";
 import { MeetingNotes } from "@/components/projects/MeetingNotes";
 import { StatusReports } from "@/components/projects/StatusReports";
@@ -322,8 +322,14 @@ export default async function ProjectDetailPage({
             action={
               <div className="flex items-center gap-3">
                 {project.status !== "CLOSED" && (
-                  <ImportTasksButton
-                    project={{ id: project.id, code: project.code, name: project.name }}
+                  <ProjectTaskActions
+                    project={{
+                      id: project.id,
+                      code: project.code,
+                      name: project.name,
+                      stages: project.stages.map((s) => ({ id: s.id, name: s.name })),
+                    }}
+                    assignees={teamMembers}
                   />
                 )}
                 <Link
@@ -337,7 +343,14 @@ export default async function ProjectDetailPage({
           />
           <div className="p-3">
             {project.tasks.length === 0 ? (
-              <EmptyState title="Brak zadań" hint="Dodaj pierwsze zadanie na tablicy." />
+              <EmptyState
+                title="Brak zadań"
+                hint={
+                  project.status === "CLOSED"
+                    ? "Projekt jest zamknięty."
+                    : "Dodaj pierwsze zadanie albo zaimportuj je z pliku."
+                }
+              />
             ) : (
               <ul className="space-y-1">
                 {project.tasks.slice(0, 12).map((task) => (
@@ -380,8 +393,14 @@ export default async function ProjectDetailPage({
           </div>
         </Card>
 
-        {/* Checklista instancjonowana automatycznie z szablonu typu uslugi (spec 03) */}
-        <ProjectChecklist items={project.checklist} />
+        {/* Checklista instancjonowana automatycznie z szablonu typu uslugi (spec 03),
+            uzupelniana przez opiekuna projektu o wlasne pozycje. */}
+        <ProjectChecklist
+          projectId={project.id}
+          projectPhase={project.phase}
+          canEdit={mayEdit}
+          items={project.checklist}
+        />
       </div>
 
       <ProjectTeam

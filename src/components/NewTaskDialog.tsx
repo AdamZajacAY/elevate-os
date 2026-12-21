@@ -29,7 +29,8 @@ export function NewTaskDialog({
   onClose,
   onCreated,
 }: {
-  projects: { id: string; code: string; name: string }[];
+  /** Etapy harmonogramu — gdy projekt je ma, okno pozwala przypiac zadanie do etapu. */
+  projects: { id: string; code: string; name: string; stages?: { id: string; name: string }[] }[];
   assignees: { id: string; fullName: string }[];
   defaultProjectId: string;
   onClose: () => void;
@@ -41,6 +42,9 @@ export function NewTaskDialog({
   const [timing, setTiming] = useState(() => defaultTiming("TASK"));
   const [location, setLocation] = useState("");
   const [recurrence, setRecurrence] = useState(NO_RECURRENCE);
+  const [projectId, setProjectId] = useState(defaultProjectId);
+  const [stageId, setStageId] = useState("");
+  const stages = projects.find((p) => p.id === projectId)?.stages ?? [];
   const scheduled = isScheduledKind(kind);
   const anchor = anchorDayOf(kind, timing);
 
@@ -69,7 +73,8 @@ export function NewTaskDialog({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         ...repeat,
-        projectId: String(form.get("projectId") ?? ""),
+        projectId,
+        stageId: stageId || null,
         title: String(form.get("title") ?? ""),
         description: String(form.get("description") ?? ""),
         status: String(form.get("status") ?? "TODO"),
@@ -121,7 +126,16 @@ export function NewTaskDialog({
 
           <label className="block">
             <span className={labelClass}>Projekt</span>
-            <select name="projectId" required className={field} defaultValue={defaultProjectId}>
+            <select
+              name="projectId"
+              required
+              className={field}
+              value={projectId}
+              onChange={(e) => {
+                setProjectId(e.target.value);
+                setStageId(""); // etap innego projektu nie pasuje do nowego wyboru
+              }}
+            >
               {projects.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.code} · {p.name}
@@ -129,6 +143,25 @@ export function NewTaskDialog({
               ))}
             </select>
           </label>
+
+          {stages.length > 0 && (
+            <label className="block">
+              <span className={labelClass}>Etap</span>
+              <select
+                name="stageId"
+                className={field}
+                value={stageId}
+                onChange={(e) => setStageId(e.target.value)}
+              >
+                <option value="">bez etapu</option>
+                {stages.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           <label className="block">
             <span className={labelClass}>Tytuł</span>

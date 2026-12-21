@@ -8,6 +8,7 @@ import { refreshRag } from "@/server/services/rag";
 import {
   activeUserIds,
   checkTaskContact,
+  checkTaskStage,
   notifyTaskPeople,
   recordClientContact,
   resolveCrmAssignee,
@@ -114,6 +115,11 @@ export const POST = withAuth("tasks", async (user, req) => {
     const ruleError = recurrenceError(data.recurrence, anchorDay);
     if (ruleError) return fail(422, ruleError);
     series = seriesCreateData(data.recurrence, anchorDay);
+  }
+
+  if (data.stageId) {
+    const stageError = await checkTaskStage(data.stageId, context.projectId);
+    if (stageError) return fail(stageError.status, stageError.error);
   }
 
   if (data.contactId) {

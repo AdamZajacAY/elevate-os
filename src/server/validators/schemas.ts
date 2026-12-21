@@ -315,6 +315,27 @@ export const stageUpdateSchema = nonEmptyPatch(
 );
 
 // ═══════════════════════════════════════════════════════════════════════════
+//  CHECKLISTA PROJEKTU
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Pola pozycji checklisty — bez wartosci domyslnych, wspolne dla create i update. */
+const checklistFields = {
+  label: z.string().trim().min(2, "Pozycja checklisty ma minimum 2 znaki").max(300),
+  phase: z.enum(PHASES),
+};
+
+/** Bez fazy pozycja trafia do biezacej fazy projektu — ustala to trasa, nie schemat. */
+export const checklistItemCreateSchema = z.object({
+  projectId: z.string().min(1),
+  label: checklistFields.label,
+  phase: checklistFields.phase.optional(),
+});
+
+export const checklistItemUpdateSchema = nonEmptyPatch(
+  z.object({ ...checklistFields, isDone: z.boolean() }).partial(),
+);
+
+// ═══════════════════════════════════════════════════════════════════════════
 //  WPISY CZASU
 // ═══════════════════════════════════════════════════════════════════════════
 

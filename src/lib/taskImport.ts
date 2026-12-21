@@ -1,15 +1,20 @@
 import {
+  PHASE_DESC,
+  PHASE_LABEL,
   PRIORITY_LABEL,
   TASK_KIND_LABEL,
   TASK_STATUS_LABEL,
+  type Phase,
   type Priority,
   type TaskKind,
   type TaskStatus,
 } from "@/lib/domain";
 
 /**
- * Import zadan z arkusza (CSV, XLSX). Definicja kolumn jest jedna — z niej powstaje
- * szablon, z niej serwer rozpoznaje naglowki w pliku i z niej okno pokazuje opis.
+ * Import zadan i pozycji checklisty z arkusza (CSV, XLSX). Definicja kolumn jest jedna —
+ * z niej powstaje szablon, z niej serwer rozpoznaje naglowki w pliku i z niej okno
+ * pokazuje opis. Zadania i checklista to dwa arkusze jednego skoroszytu
+ * ("Zadania", "Checklista"); plik CSV niesie jedno albo drugie, rozpoznane po naglowkach.
  */
 
 export const IMPORT_MAX_ROWS = 500;
@@ -32,8 +37,14 @@ export type ImportField =
   | "location"
   | "description";
 
-export type ImportColumn = {
-  field: ImportField;
+export type ChecklistField = "label" | "project" | "phase";
+
+/** Nazwy arkuszy w szablonie — import szuka ich bez wzgledu na wielkosc liter. */
+export const TASKS_SHEET = "Zadania";
+export const CHECKLIST_SHEET = "Checklista";
+
+export type ImportColumn<F extends string = ImportField> = {
+  field: F;
   /** Naglowek w szablonie. */
   header: string;
   /** Inne naglowki, ktore tez rozpoznajemy (po normalizacji: male litery, bez ogonkow). */
@@ -167,6 +178,37 @@ export const IMPORT_COLUMNS: ImportColumn[] = [
   },
 ];
 
+export const CHECKLIST_COLUMNS: ImportColumn<ChecklistField>[] = [
+  {
+    field: "label",
+    header: "Pozycja",
+    aliases: ["pozycja", "pozycja checklisty", "punkt", "punkt checklisty", "checklista"],
+    required: true,
+    hint: "Treść pozycji checklisty, od 2 do 300 znaków.",
+    example: "Zebrać dostępy do panelu sklepu",
+    width: 60,
+  },
+  {
+    field: "project",
+    header: "Projekt",
+    aliases: ["projekt", "kod projektu", "nr projektu", "project"],
+    required: false,
+    hint:
+      "Kod projektu (np. PRJ-0001) albo jego pełna nazwa. Puste — projekt wybrany w oknie importu.",
+    example: "PRJ-0001",
+    width: 14,
+  },
+  {
+    field: "phase",
+    header: "Faza",
+    aliases: ["faza", "faza projektu", "faza elevate", "phase"],
+    required: false,
+    hint: "Explore, Engineer, Execute albo Elevate. Puste — bieżąca faza projektu.",
+    example: "Explore",
+    width: 14,
+  },
+];
+
 /** Naglowek do porownan: male litery, bez ogonkow, bez znakow innych niz litery i cyfry. */
 export function normalizeHeader(value: string): string {
   return foldText(value).replace(/[^a-z0-9]+/g, " ").trim();
@@ -221,6 +263,14 @@ export const KIND_BY_LABEL = labelLookup<TaskKind>(TASK_KIND_LABEL, {
   zadania: "TASK",
 });
 
+export const PHASE_BY_LABEL = (() => {
+  const map = labelLookup<Phase>(PHASE_LABEL, {});
+  for (const [code, desc] of Object.entries(PHASE_DESC) as [Phase, string][]) {
+    map.set(normalizeHeader(desc), code);
+  }
+  return map;
+})();
+
 /** Wiersz podgladu importu — to, co okno pokazuje przed zapisem. */
 export type ImportPreviewRow = {
   /** Numer wiersza w arkuszu (jak w Excelu), zeby blad dalo sie znalezc. */
@@ -240,16 +290,53 @@ export type ImportPreviewRow = {
   warnings: string[];
 };
 
+/** Wiersz podgladu pozycji checklisty. */
+export type ChecklistPreviewRow = {
+  line: number;
+  label: string;
+  projectCode: string | null;
+  phase: string;
+  errors: string[];
+  warnings: string[];
+};
+
+export type ChecklistPreview = {
+  sheetName: string | null;
+  rows: ChecklistPreviewRow[];
+  total: number;
+  valid: number;
+  ignoredColumns: string[];
+};
+
 export type ImportPreview = {
   fileName: string;
-  /** Arkusz, z ktorego czytano (XLSX) — przy CSV null. */
+  /** Arkusz zadan (XLSX) — przy CSV albo bez zadan null. */
   sheetName: string | null;
+  /** Wiersze zadan (puste, gdy plik niesie sama checkliste). */
   rows: ImportPreviewRow[];
   total: number;
   valid: number;
   /** Naglowki, ktorych nie rozpoznalismy — ich kolumny sa pomijane. */
   ignoredColumns: string[];
+  /** Arkusz "Checklista" — null, gdy go w pliku nie ma. */
+  checklist: ChecklistPreview | null;
 };
+
+/** Biernik: "Importuj 1 pozycję", "3 pozycje", "5 pozycji". */
+export function checklistItemsWord(n: number): string {
+  if (n === 1) return "pozycję";
+  const last = n % 10;
+  const lastTwo = n % 100;
+  return last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "pozycje" : "pozycji";
+}
+
+/** "5 zadań i 3 pozycje checklisty" — do przycisku i komunikatu po zapisie. */
+export function importSummary(tasks: number, items: number): string {
+  const t = `${tasks} ${tasksWord(tasks)}`;
+  const c = `${items} ${checklistItemsWord(items)} checklisty`;
+  if (tasks > 0 && items > 0) return `${t} i ${c}`;
+  return items > 0 ? c : t;
+}
 
 /** "1 zadanie", "3 zadania", "5 zadań", "22 zadania". */
 export function tasksWord(n: number): string {

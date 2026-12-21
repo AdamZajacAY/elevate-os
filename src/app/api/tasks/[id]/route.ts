@@ -6,6 +6,7 @@ import { refreshRag } from "@/server/services/rag";
 import {
   activeUserIds,
   checkTaskContact,
+  checkTaskStage,
   notifyTaskPeople,
   recordClientContact,
   resolveTiming,
@@ -95,6 +96,10 @@ export const PATCH = withAuth<Ctx>("tasks", async (user, req, ctx) => {
 
   if (crm && (data.expertId || data.stageId)) {
     return fail(422, "Zadanie sprzedażowe nie ma etapu projektu ani eksperta zewnętrznego");
+  }
+  if (data.stageId && data.stageId !== task.stageId) {
+    const stageError = await checkTaskStage(data.stageId, task.projectId);
+    if (stageError) return fail(stageError.status, stageError.error);
   }
 
   const reassigning = data.assigneeId !== undefined && data.assigneeId !== task.assigneeId;

@@ -1,25 +1,34 @@
 import { prisma } from "@/lib/prisma";
-import { projectScopeWhere } from "@/lib/rbac";
+import { canWriteProject, projectScopeWhere } from "@/lib/rbac";
 import { formatDateRange } from "@/lib/format";
 import { zonedToInstant } from "@/lib/recurrence";
 import { DEFAULT_DURATION_MIN, formatWhen, isScheduledKind, taskKindNoun } from "@/lib/tasks";
 import {
+  PHASES,
   PRIORITY_LABEL,
   TASK_KIND_LABEL,
   TASK_STATUS_LABEL,
+  type Phase,
   type Priority,
   type TaskKind,
   type TaskStatus,
 } from "@/lib/domain";
 import {
+  CHECKLIST_COLUMNS,
+  CHECKLIST_SHEET,
   IMPORT_COLUMNS,
   IMPORT_MAX_ROWS,
   KIND_BY_LABEL,
+  PHASE_BY_LABEL,
   PRIORITY_BY_LABEL,
   STATUS_BY_LABEL,
+  TASKS_SHEET,
   foldText,
   normalizeHeader,
   tasksWord,
+  type ChecklistField,
+  type ChecklistPreviewRow,
+  type ImportColumn,
   type ImportField,
   type ImportPreview,
   type ImportPreviewRow,
@@ -32,39 +41,25 @@ import { refreshRag } from "@/server/services/rag";
 import { notify } from "@/server/services/notifications";
 import { audit } from "@/server/services/audit";
 import { queueGooglePush } from "@/server/services/googleCalendar";
-import { excelSerialToParts, readXlsx, type Cell } from "@/server/spreadsheet/xlsx";
+import { excelSerialToParts, openXlsx, type Cell } from "@/server/spreadsheet/xlsx";
 import { decodeText, looksBinary, parseCsv } from "@/server/spreadsheet/csv";
 import { isZip, ZipError } from "@/server/spreadsheet/zip";
 
 /**
- * Import zadan projektowych z pliku. Dwa kroki z tym samym plikiem: podglad
- * (walidacja kazdego wiersza, nic nie zapisuje) i zapis — wszystkie wiersze naraz
- * albo zaden, zeby poprawiony plik dalo sie wczytac ponownie bez dubli.
+ * Import zadan projektowych i pozycji checklisty z pliku. Dwa kroki z tym samym
+ * plikiem: podglad (walidacja kazdego wiersza, nic nie zapisuje) i zapis — wszystkie
+ * wiersze naraz albo zaden, zeby poprawiony plik dalo sie wczytac ponownie bez dubli.
  *
- * Reguly sa te same co przy `POST /api/tasks`: projekt w zasiegu uzytkownika,
- * aktywni wykonawcy, spojny termin, ten sam schemat Zod na koniec.
+ * Reguly sa te same co przy recznym dodawaniu: zadania jak `POST /api/tasks`
+ * (projekt w zasiegu, aktywni wykonawcy, spojny termin, ten sam schemat Zod),
+ * checklista jak `POST /api/checklist` (tylko opiekun projektu albo Administrator).
  */
 
 const LEGACY_XLS =
   "To plik w starym formacie Excel 97–2003 (.xls). Otwórz go w Excelu, zapisz jako „Skoroszyt programu Excel (.xlsx)” albo CSV i wczytaj ponownie.";
 
-type Sheet = { sheetName: string | null; rows: Cell[][]; date1904: boolean };
-
-/** Rozpoznaje format po zawartosci (nie po rozszerzeniu) i zwraca komorki arkusza. */
-export function readSheet(buf: Buffer): Sheet | { error: string } {
-  if (buf.length === 0) return { error: "Plik jest pusty." };
-  if (buf.length >= 8 && buf.readUInt32BE(0) === 0xd0cf11e0) return { error: LEGACY_XLS };
-  if (isZip(buf)) {
-    try {
-      return readXlsx(buf, "Zadania");
-    } catch (err) {
-      if (err instanceof ZipError) return { error: `Nie udało się odczytać pliku Excel: ${err.message}.` };
-      return { error: "Nie udało się odczytać pliku Excel. Zapisz go ponownie jako XLSX albo CSV." };
-    }
-  }
-  if (looksBinary(buf)) return { error: "Nie rozpoznaję formatu pliku. Wczytaj CSV albo XLSX." };
-  return { sheetName: null, rows: parseCsv(decodeText(buf)), date1904: false };
-}
+type Table = { sheetName: string | null; rows: Cell[][] };
+export type Source = { date1904: boolean; tasks: Table | null; checklist: Table | null };
 
 function cellText(cell: Cell | undefined): string {
   if (cell === null || cell === undefined) return "";
@@ -72,26 +67,91 @@ function cellText(cell: Cell | undefined): string {
   return String(cell).trim();
 }
 
-const FIELD_BY_HEADER = (() => {
-  const map = new Map<string, ImportField>();
-  for (const col of IMPORT_COLUMNS) {
+function fieldsByHeader<F extends string>(columns: ImportColumn<F>[]): Map<string, F> {
+  const map = new Map<string, F>();
+  for (const col of columns) {
     map.set(normalizeHeader(col.header), col.field);
     for (const alias of col.aliases) map.set(normalizeHeader(alias), col.field);
   }
   return map;
-})();
+}
 
-function mapHeader(row: Cell[]): { columns: Map<ImportField, number>; ignored: string[] } {
-  const columns = new Map<ImportField, number>();
+const FIELD_BY_HEADER = fieldsByHeader(IMPORT_COLUMNS);
+const CHECKLIST_FIELD_BY_HEADER = fieldsByHeader(CHECKLIST_COLUMNS);
+
+function mapHeader<F extends string>(
+  row: Cell[],
+  byHeader: Map<string, F>,
+): { columns: Map<F, number>; ignored: string[] } {
+  const columns = new Map<F, number>();
   const ignored: string[] = [];
   row.forEach((cell, index) => {
     const raw = cellText(cell);
     if (!raw) return;
-    const field = FIELD_BY_HEADER.get(normalizeHeader(raw));
+    const field = byHeader.get(normalizeHeader(raw));
     if (field && !columns.has(field)) columns.set(field, index);
     else ignored.push(raw);
   });
   return { columns, ignored };
+}
+
+/** Pojedyncza tabela (CSV albo arkusz bez nazwy z szablonu) — zadania czy checklista, po naglowkach. */
+function single(table: Table, date1904: boolean): Source {
+  const header = table.rows.find((row) => row.some((c) => cellText(c) !== ""));
+  const isChecklist =
+    !!header &&
+    !mapHeader(header, FIELD_BY_HEADER).columns.has("title") &&
+    mapHeader(header, CHECKLIST_FIELD_BY_HEADER).columns.has("label");
+  return isChecklist
+    ? { date1904, tasks: null, checklist: table }
+    : { date1904, tasks: table, checklist: null };
+}
+
+/**
+ * Rozpoznaje format po zawartosci (nie po rozszerzeniu). XLSX: arkusze "Zadania"
+ * i "Checklista" z szablonu, a bez nich pierwszy arkusz; CSV: jedna tabela.
+ */
+export function readSource(buf: Buffer): Source | { error: string } {
+  if (buf.length === 0) return { error: "Plik jest pusty." };
+  if (buf.length >= 8 && buf.readUInt32BE(0) === 0xd0cf11e0) return { error: LEGACY_XLS };
+  if (isZip(buf)) {
+    try {
+      const book = openXlsx(buf);
+      const named = (wanted: string): Table | null => {
+        const name = book.sheetNames.find((n) => n.toLowerCase() === wanted.toLowerCase());
+        return name ? { sheetName: name, rows: book.read(name) ?? [] } : null;
+      };
+      const tasks = named(TASKS_SHEET);
+      const checklist = named(CHECKLIST_SHEET);
+      if (tasks || checklist) return { date1904: book.date1904, tasks, checklist };
+      const first = book.sheetNames[0];
+      return single({ sheetName: first, rows: book.read(first) ?? [] }, book.date1904);
+    } catch (err) {
+      if (err instanceof ZipError) return { error: `Nie udało się odczytać pliku Excel: ${err.message}.` };
+      return { error: "Nie udało się odczytać pliku Excel. Zapisz go ponownie jako XLSX albo CSV." };
+    }
+  }
+  if (looksBinary(buf)) return { error: "Nie rozpoznaję formatu pliku. Wczytaj CSV albo XLSX." };
+  return single({ sheetName: null, rows: parseCsv(decodeText(buf)) }, false);
+}
+
+type Split<F extends string> = {
+  hasHeader: boolean;
+  columns: Map<F, number>;
+  ignored: string[];
+  dataRows: { row: Cell[]; line: number }[];
+};
+
+/** Naglowek (pierwszy niepusty wiersz) i wiersze z danymi; puste wiersze pomijane. */
+function splitTable<F extends string>(table: Table | null, byHeader: Map<string, F>): Split<F> {
+  const headerAt = table ? table.rows.findIndex((row) => row.some((c) => cellText(c) !== "")) : -1;
+  if (!table || headerAt < 0) return { hasHeader: false, columns: new Map(), ignored: [], dataRows: [] };
+  const { columns, ignored } = mapHeader(table.rows[headerAt], byHeader);
+  const dataRows = table.rows
+    .map((row, index) => ({ row, line: index + 1 }))
+    .slice(headerAt + 1)
+    .filter(({ row }) => row.some((c) => cellText(c) !== ""));
+  return { hasHeader: true, columns, ignored, dataRows };
 }
 
 // ── Daty ─────────────────────────────────────────────────────────────────────
@@ -144,6 +204,8 @@ type ProjectRef = {
   code: string;
   name: string;
   status: string;
+  ownerId: string | null;
+  phase: string;
   stages: { id: string; name: string; startDate: Date; endDate: Date }[];
 };
 
@@ -165,6 +227,8 @@ export async function importableProjects(user: CurrentUser): Promise<ProjectRef[
       code: true,
       name: true,
       status: true,
+      ownerId: true,
+      phase: true,
       stages: {
         select: { id: true, name: true, startDate: true, endDate: true },
         orderBy: [{ position: "asc" }, { startDate: "asc" }],
@@ -201,7 +265,13 @@ export type ResolvedRow = {
   location: string | null;
 };
 
-export type PreparedImport = { preview: ImportPreview; resolved: ResolvedRow[] };
+export type ResolvedChecklistRow = { projectId: string; label: string; phase: Phase };
+
+export type PreparedImport = {
+  preview: ImportPreview;
+  resolved: ResolvedRow[];
+  checklist: ResolvedChecklistRow[];
+};
 
 export async function prepareImport(
   user: CurrentUser,
@@ -209,29 +279,37 @@ export async function prepareImport(
   fileName: string,
   defaultProjectId: string | null,
 ): Promise<PreparedImport | { error: string }> {
-  const sheet = readSheet(buf);
-  if ("error" in sheet) return sheet;
+  const source = readSource(buf);
+  if ("error" in source) return source;
 
-  const headerAt = sheet.rows.findIndex((row) => row.some((c) => cellText(c) !== ""));
-  if (headerAt < 0) return { error: "Plik jest pusty." };
-  const { columns, ignored } = mapHeader(sheet.rows[headerAt]);
-  if (!columns.has("title")) {
+  const taskPart = splitTable(source.tasks, FIELD_BY_HEADER);
+  const checkPart = splitTable(source.checklist, CHECKLIST_FIELD_BY_HEADER);
+  if (taskPart.hasHeader && !taskPart.columns.has("title")) {
     return {
-      error:
-        "W pierwszym wierszu nie ma kolumny „Tytuł”. Zacznij od szablonu albo nazwij kolumny jak w szablonie.",
+      error: source.tasks?.sheetName && source.checklist
+        ? `W arkuszu „${source.tasks.sheetName}” nie ma kolumny „Tytuł”. Zacznij od szablonu albo nazwij kolumny jak w szablonie.`
+        : "W pierwszym wierszu nie ma kolumny „Tytuł” (zadania) ani „Pozycja” (checklista). Zacznij od szablonu albo nazwij kolumny jak w szablonie.",
     };
   }
-
-  const dataRows = sheet.rows
-    .map((row, index) => ({ row, line: index + 1 }))
-    .slice(headerAt + 1)
-    .filter(({ row }) => row.some((c) => cellText(c) !== ""));
-  if (dataRows.length === 0) return { error: "Pod nagłówkami nie ma żadnego zadania." };
-  if (dataRows.length > IMPORT_MAX_ROWS) {
+  if (checkPart.hasHeader && !checkPart.columns.has("label")) {
     return {
-      error: `Plik ma ${dataRows.length} wierszy z danymi — jednorazowo można zaimportować najwyżej ${IMPORT_MAX_ROWS}. Podziel plik na części.`,
+      error: `W arkuszu „${source.checklist?.sheetName ?? CHECKLIST_SHEET}” nie ma kolumny „Pozycja”. Zacznij od szablonu albo nazwij kolumny jak w szablonie.`,
     };
   }
+  if (taskPart.dataRows.length + checkPart.dataRows.length === 0) {
+    return { error: "Pod nagłówkami nie ma żadnego zadania ani pozycji checklisty." };
+  }
+  for (const [part, what] of [
+    [taskPart, "zadań"],
+    [checkPart, "checklisty"],
+  ] as const) {
+    if (part.dataRows.length > IMPORT_MAX_ROWS) {
+      return {
+        error: `Plik ma ${part.dataRows.length} wierszy ${what} — jednorazowo można zaimportować najwyżej ${IMPORT_MAX_ROWS}. Podziel plik na części.`,
+      };
+    }
+  }
+  const { columns, ignored, dataRows } = taskPart;
 
   const [projects, people] = await Promise.all([importableProjects(user), activePeople()]);
   const projectsByCode = indexBy(projects, (p) => p.code.toUpperCase());
@@ -257,6 +335,24 @@ export async function prepareImport(
     return `Nie ma aktywnego użytkownika „${raw}”.`;
   }
 
+  function resolveProject(projectText: string): { project: ProjectRef | null; errors: string[] } {
+    const errors: string[] = [];
+    let project: ProjectRef | null = null;
+    if (projectText) {
+      const hits =
+        projectsByCode.get(projectText.toUpperCase()) ?? projectsByName.get(foldName(projectText)) ?? [];
+      if (hits.length === 1) project = hits[0];
+      else if (hits.length > 1) errors.push(`Kilka projektów nazywa się „${projectText}” — wpisz kod.`);
+      else errors.push(`Nie znam projektu „${projectText}” albo nie masz do niego dostępu.`);
+    } else if (defaultProject) {
+      project = defaultProject;
+    } else {
+      errors.push("Brak projektu — wpisz kod w kolumnie Projekt albo wybierz projekt w oknie importu.");
+    }
+    if (project?.status === "CLOSED") errors.push(`Projekt ${project.code} jest zamknięty.`);
+    return { project, errors };
+  }
+
   const rows: ImportPreviewRow[] = [];
   const resolved: (ResolvedRow | null)[] = [];
 
@@ -276,22 +372,9 @@ export async function prepareImport(
     else if (title.length > 200) errors.push("Tytuł ma najwyżej 200 znaków.");
 
     // Projekt i etap
-    let project: ProjectRef | null = null;
     const projectText = text("project");
-    if (projectText) {
-      const hits =
-        projectsByCode.get(projectText.toUpperCase()) ?? projectsByName.get(foldName(projectText)) ?? [];
-      if (hits.length === 1) project = hits[0];
-      else if (hits.length > 1) errors.push(`Kilka projektów nazywa się „${projectText}” — wpisz kod.`);
-      else errors.push(`Nie znam projektu „${projectText}” albo nie masz do niego dostępu.`);
-    } else if (defaultProject) {
-      project = defaultProject;
-    } else {
-      errors.push("Brak projektu — wpisz kod w kolumnie Projekt albo wybierz projekt w oknie importu.");
-    }
-    if (project?.status === "CLOSED") {
-      errors.push(`Projekt ${project.code} jest zamknięty.`);
-    }
+    const { project, errors: projectErrors } = resolveProject(projectText);
+    errors.push(...projectErrors);
 
     let stage: ProjectRef["stages"][number] | null = null;
     const stageText = text("stage");
@@ -346,8 +429,8 @@ export async function prepareImport(
     if (collaborators.length > 20) errors.push("Najwyżej 20 współpracowników.");
 
     // Termin
-    const startParts = parseDateCell(at("start"), sheet.date1904);
-    const dueParts = parseDateCell(at("due"), sheet.date1904);
+    const startParts = parseDateCell(at("start"), source.date1904);
+    const dueParts = parseDateCell(at("due"), source.date1904);
     if (startParts === "invalid") {
       errors.push(`Start: „${text("start")}” to nie data — wpisz RRRR-MM-DD albo DD.MM.RRRR.`);
     }
@@ -480,62 +563,163 @@ export async function prepareImport(
     if (code) rows[i].warnings.push(`W projekcie jest już zadanie o tym tytule (${code}).`);
   });
 
+  // ── Checklista ──
+  const checklistRows: ChecklistPreviewRow[] = [];
+  const checklistResolved: (ResolvedChecklistRow | null)[] = [];
+  for (const { row, line } of checkPart.dataRows) {
+    const errors: string[] = [];
+    const text = (field: ChecklistField) => {
+      const index = checkPart.columns.get(field);
+      return index === undefined ? "" : cellText(row[index]);
+    };
+
+    const label = text("label").replace(/\s+/g, " ");
+    if (!label) errors.push("Brak treści pozycji.");
+    else if (label.length < 2) errors.push("Pozycja checklisty ma minimum 2 znaki.");
+    else if (label.length > 300) errors.push("Pozycja checklisty ma najwyżej 300 znaków.");
+
+    const projectText = text("project");
+    const { project, errors: projectErrors } = resolveProject(projectText);
+    errors.push(...projectErrors);
+    // Ta sama regula co `POST /api/checklist`: strukture checklisty prowadzi opiekun.
+    if (project && !canWriteProject(user.role, user.id, project)) {
+      errors.push(`Checklistę projektu ${project.code} prowadzi jego opiekun.`);
+    }
+
+    const phaseText = text("phase");
+    let phase: Phase | undefined;
+    if (phaseText) {
+      phase = PHASE_BY_LABEL.get(normalizeHeader(phaseText));
+      if (!phase) {
+        errors.push(`Nieznana faza „${phaseText}” — wpisz Explore, Engineer, Execute albo Elevate.`);
+      }
+    } else {
+      // Bez fazy — biezaca faza projektu, tak jak przy dodawaniu na karcie projektu.
+      phase = (PHASES as readonly string[]).includes(project?.phase ?? "")
+        ? (project!.phase as Phase)
+        : "EXPLORE";
+    }
+
+    checklistRows.push({
+      line,
+      label,
+      projectCode: project?.code ?? (projectText || null),
+      phase: phase ?? phaseText,
+      errors,
+      warnings: [],
+    });
+    checklistResolved.push(
+      errors.length === 0 && project && phase ? { projectId: project.id, label, phase } : null,
+    );
+  }
+
+  // Duble checklisty: w pliku i z pozycjami, ktore projekt juz ma (np. z szablonu uslugi).
+  const checklistProjectIds = [
+    ...new Set(checklistResolved.flatMap((r) => (r ? [r.projectId] : []))),
+  ];
+  const existingItems = checklistProjectIds.length
+    ? await prisma.projectChecklistItem.findMany({
+        where: { projectId: { in: checklistProjectIds } },
+        select: { projectId: true, label: true },
+      })
+    : [];
+  const existingLabels = new Set(existingItems.map((i) => `${i.projectId}|${foldName(i.label)}`));
+  const seenLabels = new Map<string, number>();
+  checklistResolved.forEach((r, i) => {
+    if (!r) return;
+    const key = `${r.projectId}|${foldName(r.label)}`;
+    const earlier = seenLabels.get(key);
+    if (earlier !== undefined) checklistRows[i].warnings.push(`Ta sama pozycja co w wierszu ${earlier}.`);
+    else seenLabels.set(key, checklistRows[i].line);
+    if (existingLabels.has(key)) checklistRows[i].warnings.push("Ta pozycja jest już na checkliście projektu.");
+  });
+
   const valid = resolved.filter(Boolean).length;
   return {
     preview: {
       fileName,
-      sheetName: sheet.sheetName,
+      sheetName: source.tasks?.sheetName ?? null,
       rows,
       total: rows.length,
       valid,
       ignoredColumns: ignored,
+      checklist: source.checklist
+        ? {
+            sheetName: source.checklist.sheetName,
+            rows: checklistRows,
+            total: checklistRows.length,
+            valid: checklistResolved.filter(Boolean).length,
+            ignoredColumns: checkPart.ignored,
+          }
+        : null,
     },
     resolved: resolved.filter((r): r is ResolvedRow => r !== null),
+    checklist: checklistResolved.filter((r): r is ResolvedChecklistRow => r !== null),
   };
 }
 
 // ── Zapis ────────────────────────────────────────────────────────────────────
 
 /**
- * Zapisuje wszystkie wiersze w jednej transakcji. Wolajacy sprawdza wczesniej,
- * ze podglad nie ma bledow — tu kazdy wiersz jest juz rozwiazany.
+ * Zapisuje wszystkie wiersze (zadania i pozycje checklisty) w jednej transakcji.
+ * Wolajacy sprawdza wczesniej, ze podglad nie ma bledow — tu kazdy wiersz jest juz rozwiazany.
  */
 export async function commitImport(
   user: CurrentUser,
   rows: ResolvedRow[],
+  checklist: ResolvedChecklistRow[],
   fileName: string,
-): Promise<{ codes: string[]; projectIds: string[] }> {
+): Promise<{ codes: string[]; projectIds: string[]; checklistCount: number }> {
   const now = new Date();
   const created = await prisma.$transaction(
     async (tx) => {
       const codes = await nextCodes(tx, "ZAD", rows.length);
-      const tasks = await tx.task.createManyAndReturn({
-        data: rows.map((r, i) => ({
-          code: codes[i],
-          projectId: r.projectId,
-          stageId: r.stageId,
-          createdById: user.id,
-          title: r.title,
-          description: r.description,
-          kind: r.kind,
-          status: r.status,
-          priority: r.priority,
-          assigneeId: r.assigneeId,
-          estimatedHours: r.estimatedHours,
-          startAt: r.startAt,
-          dueDate: r.dueDate,
-          hasTime: r.hasTime,
-          location: r.location,
-          completedAt: r.status === "DONE" ? now : null,
-        })),
-        select: { id: true, code: true, title: true, kind: true, projectId: true },
-      });
+      const tasks = rows.length
+        ? await tx.task.createManyAndReturn({
+            data: rows.map((r, i) => ({
+              code: codes[i],
+              projectId: r.projectId,
+              stageId: r.stageId,
+              createdById: user.id,
+              title: r.title,
+              description: r.description,
+              kind: r.kind,
+              status: r.status,
+              priority: r.priority,
+              assigneeId: r.assigneeId,
+              estimatedHours: r.estimatedHours,
+              startAt: r.startAt,
+              dueDate: r.dueDate,
+              hasTime: r.hasTime,
+              location: r.location,
+              completedAt: r.status === "DONE" ? now : null,
+            })),
+            select: { id: true, code: true, title: true, kind: true, projectId: true },
+          })
+        : [];
       // Kolejnosc zwroconych wierszy nie jest gwarantowana — laczymy po kodzie.
       const idByCode = new Map(tasks.map((t) => [t.code, t.id]));
       const collaborators = rows.flatMap((r, i) =>
         r.collaboratorIds.map((userId) => ({ taskId: idByCode.get(codes[i])!, userId })),
       );
       if (collaborators.length) await tx.taskCollaborator.createMany({ data: collaborators });
+
+      if (checklist.length) {
+        // Nowe pozycje na koncu checklisty kazdego projektu, w kolejnosci z pliku.
+        const last = await tx.projectChecklistItem.groupBy({
+          by: ["projectId"],
+          where: { projectId: { in: [...new Set(checklist.map((c) => c.projectId))] } },
+          _max: { position: true },
+        });
+        const next = new Map(last.map((l) => [l.projectId, (l._max.position ?? -1) + 1]));
+        await tx.projectChecklistItem.createMany({
+          data: checklist.map((c) => {
+            const position = next.get(c.projectId) ?? 0;
+            next.set(c.projectId, position + 1);
+            return { projectId: c.projectId, label: c.label, phase: c.phase, position };
+          }),
+        });
+      }
       return { codes, tasks, idByCode };
     },
     { timeout: 60_000, maxWait: 10_000 },
@@ -547,14 +731,16 @@ export async function commitImport(
   const projectIds = [...new Set(rows.map((r) => r.projectId))];
   for (const projectId of projectIds) await refreshRag(projectId);
 
-  await notifyImported(user, rows, created.codes, created.idByCode);
-  await audit(user.id, "IMPORT", "task", null, {
+  if (rows.length) await notifyImported(user, rows, created.codes, created.idByCode);
+  await audit(user.id, "IMPORT", rows.length ? "task" : "checklist_item", null, {
     fileName,
     count: created.codes.length,
     codes: created.codes,
     projectIds,
+    checklistCount: checklist.length,
+    checklistProjectIds: [...new Set(checklist.map((c) => c.projectId))],
   });
-  return { codes: created.codes, projectIds };
+  return { codes: created.codes, projectIds, checklistCount: checklist.length };
 }
 
 /**

@@ -88,7 +88,7 @@ export function TasksView({
   initialKind,
 }: {
   tasks: TaskRow[];
-  projects: { id: string; code: string; name: string }[];
+  projects: { id: string; code: string; name: string; stages: { id: string; name: string }[] }[];
   assignees: { id: string; fullName: string }[];
   currentUserId: string;
   /** Karta klienta jest w module CRM — konsultant widzi nazwe klienta bez linku. */

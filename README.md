@@ -333,15 +333,17 @@ pierwszego terminu, w czasie polskim — call o 10:00 zostaje o 10:00 po zmianie
 - Logika reguły: [`src/lib/recurrence.ts`](src/lib/recurrence.ts) (wspólna dla serwera
   i formularzy), generator: [`taskSeries.ts`](src/server/services/taskSeries.ts).
 
-### Import zadań z CSV i Excela — poza specyfikacją v1.0 (grudzień 2026)
+### Import zadań i checklisty z CSV i Excela — poza specyfikacją v1.0 (grudzień 2026)
 - **Gdzie:** Zadania → **Importuj** (projekt dla wierszy bez kodu wybiera się w oknie) i karta
   projektu → Zadania → **Importuj** (projekt jest stały). Importuje zadania, spotkania i calle
-  projektowe; zadań sprzedażowych (CRM) import nie obsługuje.
-- **Szablon XLSX** (`/api/tasks/import/template`) ma trzy arkusze: „Zadania” z listami
-  rozwijanymi (rodzaj, status, priorytet, projekt, etap, wykonawca), „Instrukcja” z opisem
-  kolumn i przykładami z prawdziwych danych oraz „Słowniki” z projektami, etapami i osobami,
-  które import rozpozna. Słowniki biorą tylko projekty w zasięgu pobierającego. Szablon CSV to
-  sam wiersz nagłówków (UTF-8 z BOM, średnik).
+  projektowe oraz pozycje checklisty projektu; zadań sprzedażowych (CRM) import nie obsługuje.
+- **Szablon XLSX** (`/api/tasks/import/template`) ma cztery arkusze: „Zadania” i „Checklista”
+  z listami rozwijanymi (rodzaj, status, priorytet, projekt, etap, wykonawca, faza),
+  „Instrukcja” z opisem kolumn i przykładami z prawdziwych danych oraz „Słowniki” z projektami,
+  etapami i osobami, które import rozpozna. Słowniki biorą tylko projekty w zasięgu
+  pobierającego. Szablony CSV to sam wiersz nagłówków (UTF-8 z BOM, średnik) — osobno zadania
+  (`?format=csv`) i checklista (`?format=csv&arkusz=checklista`); jeden plik CSV to jedna część,
+  rozpoznana po nagłówkach.
 - **Kolumny:** Tytuł (wymagany), Projekt (kod albo nazwa), Etap (nazwa z harmonogramu projektu),
   Rodzaj, Status, Priorytet, Wykonawca i Współpracownicy (e-mail albo imię i nazwisko), Start,
   Termin, Godziny szacowane, Miejsce / link, Opis. Nagłówki i wartości rozpoznawane bez względu
@@ -351,6 +353,12 @@ pierwszego terminu, w czasie polskim — call o 10:00 zostaje o 10:00 po zmianie
   z numerem wiersza z arkusza. Zapis idzie tylko przy pliku bez błędów — wszystkie wiersze
   w jednej transakcji albo żaden, żeby poprawiony plik dało się wczytać ponownie bez dubli.
   Ostrzeżenia (tytuł już jest w projekcie, termin poza ramami etapu) nie blokują zapisu.
+- **Checklista** (arkusz „Checklista”): Pozycja (wymagana, 2–300 znaków), Projekt (kod albo
+  nazwa; puste — projekt z okna importu), Faza (Explore / Engineer / Execute / Elevate albo opis
+  fazy; puste — bieżąca faza projektu). Pozycje dodaje tylko opiekun projektu albo Administrator,
+  jak na karcie projektu. Trafiają na koniec checklisty, w kolejności z pliku; pozycja, która już
+  jest na checkliście albo powtarza się w pliku, dostaje ostrzeżenie. Zadania i checklista
+  zapisują się w jednej transakcji — błąd w którejkolwiek części blokuje cały plik.
 - **Daty:** komórki dat Excela, `RRRR-MM-DD` albo `DD.MM.RRRR`, z godziną lub bez (czas polski).
   Spotkanie z samym początkiem dostaje koniec jak w oknie dodawania (60 min, call 30 min).
 - **Po zapisie:** jedno zbiorcze powiadomienie na osobę (przy jednym zadaniu — jak przy ręcznym
@@ -360,7 +368,18 @@ pierwszego terminu, w czasie polskim — call o 10:00 zostaje o 10:00 po zmianie
   [`src/server/spreadsheet/`](src/server/spreadsheet/) (ZIP przez `node:zlib`), CSV rozpoznaje
   kodowanie (UTF-8, UTF-16, Windows-1250 ze starszego Excela) i separator (`;`, `,`, tabulator).
   Stary binarny format **.xls (Excel 97–2003) nie jest obsługiwany** — import prosi o zapisanie
-  pliku jako XLSX albo CSV. Limity: 2 MB i 500 wierszy na plik.
+  pliku jako XLSX albo CSV. Limity: 2 MB i 500 wierszy w każdej części (zadania, checklista).
+
+### Zadania i checklista na karcie projektu — poza specyfikacją v1.0 (grudzień 2026)
+- **Zadania:** sekcja „Zadania” ma **+ Nowe zadanie** (okno z projektem ustawionym na stałe
+  i wyborem etapu z harmonogramu) i **Importuj**. Okno nowego zadania na stronie Zadania też
+  pokazuje etapy wybranego projektu. API odrzuca etap z innego projektu (422) przy zakładaniu
+  i przy zmianie zadania.
+- **Checklista:** opiekun projektu i Administrator dodają pozycje (z wyborem fazy, domyślnie
+  bieżąca faza projektu), zmieniają treść i fazę oraz usuwają pozycje (✎ / ×). Odhaczanie
+  zostaje jak było: Administrator, Partner, opiekun i osoby z zadaniami w projekcie.
+  `POST /api/checklist`, `PATCH`/`DELETE /api/checklist/[id]`; każda zmiana trafia do dziennika
+  audytu z wartościami przed i po. Pozycje z szablonu typu usługi można edytować tak samo.
 
 ### Dashboard finansowy (spec 04) — Faza 3
 [`src/server/services/finance.ts`](src/server/services/finance.ts):

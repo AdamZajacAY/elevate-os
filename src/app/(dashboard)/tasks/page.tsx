@@ -84,7 +84,15 @@ export default async function TasksPage({
     }),
     prisma.project.findMany({
       where: { ...projectScopeWhere(user.role, user.id), status: { not: "CLOSED" } },
-      select: { id: true, code: true, name: true },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        stages: {
+          select: { id: true, name: true },
+          orderBy: [{ position: "asc" }, { startDate: "asc" }],
+        },
+      },
       orderBy: { name: "asc" },
     }),
     prisma.user.findMany({
