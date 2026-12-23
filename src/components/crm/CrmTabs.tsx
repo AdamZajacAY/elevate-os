@@ -58,7 +58,7 @@ export function CrmTabs({
         </p>
       </header>
 
-      <div className="flex rounded-lg border border-border bg-surface p-0.5 w-fit">
+      <div className="flex w-fit max-w-full flex-wrap rounded-lg border border-border bg-surface p-0.5">
         {(["klienci", "pipeline"] as Tab[]).map((t) => (
           <button
             key={t}

@@ -3,6 +3,9 @@
 > **Status: etapy 1–5 wdrożone** (07.09.2026). Wszystkie braki z sekcji A i C
 > zostały domknięte. Pozostają pozycje z sekcji B — funkcje Jiry odłożone
 > do decyzji po zebraniu opinii z użycia.
+>
+> **Aktualizacja 23.12.2026:** wyszukiwarka globalna i historia zmian na zadaniu wdrożone.
+> Bieżący stan braków i rekomendacji: [AUDYT-2026-12.md](AUDYT-2026-12.md).
 
 Stan wyjściowy na 07.09.2026. Metoda: zmapowanie operacji dostępnych w API względem tych,
 które da się wywołać z interfejsu, plus porównanie z zakresem funkcji Jiry.
@@ -54,9 +57,9 @@ Porównanie z tym, czego zespół przyzwyczajony do Jiry będzie szukał.
 | **Podzadania** | Model `Task` nie ma relacji do rodzica |
 | **Zależności między zadaniami** („blokuje / zablokowane przez") | Brak w modelu |
 | **Załączniki** | Brak — nie ma gdzie wrzucić raportu ani zrzutu ekranu |
-| **Historia zmian na zadaniu** | Zmiany trafiają do dziennika audytu, ale nie widać ich przy zadaniu |
+| **Historia zmian na zadaniu** | ✅ wdrożone 23.12.2026 — sekcja „Historia zmian” na karcie zadania |
 | **Etykiety / tagi** | Model `ConfigLabel` istnieje, ale zadania nie mają do niego relacji |
-| **Wyszukiwarka globalna** | Szukać da się tylko klientów w CRM |
+| **Wyszukiwarka globalna** | ✅ wdrożone 23.12.2026 — `Ctrl+K` / „Szukaj…” |
 | **Filtry zapisane / własne widoki** | Filtry są w URL, ale nie da się ich nazwać i zapisać |
 | **Sprinty / iteracje** | Świadomie pominięte — ELEVATE stoi na fazach Elevate, nie na sprintach |
 | **Szacowanie w punktach** | Godziny zamiast punktów — dla firmy doradczej to trafniejsza jednostka |

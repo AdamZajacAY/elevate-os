@@ -20,6 +20,11 @@ export function notesWord(n: number): string {
   return plural(n, "notatka", "notatki", "notatek");
 }
 
+/** "1 zmiana", "3 zmiany", "5 zmian" — historia zadania. */
+export function changesWord(n: number): string {
+  return plural(n, "zmiana", "zmiany", "zmian");
+}
+
 export type TextPart = { text: string; href?: string };
 
 // Adres konczy sie na bialym znaku; koncowa interpunkcja ("…, zobacz https://x.pl.")

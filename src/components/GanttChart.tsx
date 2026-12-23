@@ -28,6 +28,14 @@ type Milestone = {
   projectId: string;
 };
 
+/**
+ * Procent do stylu, zaokraglony do tysiecznych. Pelna precyzja double ("78.8067818076058%")
+ * wraca z przegladarki jako "78.8068%" i React uznaje to za niezgodnosc z HTML serwera.
+ */
+function pct(value: number): string {
+  return `${Math.round(value * 1000) / 1000}%`;
+}
+
 const DAY = 86_400_000;
 
 /**
@@ -49,20 +57,20 @@ export function GanttChart({
     const rawMax = Math.max(...ends) + 7 * DAY;
     const totalSpan = Math.max(rawMax - rawMin, DAY);
 
-    // Naglowki miesiecy na osi
+    // Naglowki miesiecy na osi — w UTC: serwer (Render, UTC) i przegladarka (Warszawa)
+    // musza policzyc te same pozycje, inaczej React zglasza niezgodnosc hydratacji.
     const labels: { label: string; left: number }[] = [];
-    const cursor = new Date(rawMin);
-    cursor.setDate(1);
-    cursor.setHours(0, 0, 0, 0);
-    while (cursor.getTime() <= rawMax) {
-      const left = ((cursor.getTime() - rawMin) / totalSpan) * 100;
+    const first = new Date(rawMin);
+    const year = first.getUTCFullYear();
+    let month = first.getUTCMonth();
+    for (let t = Date.UTC(year, month, 1); t <= rawMax; t = Date.UTC(year, ++month, 1)) {
+      const left = ((t - rawMin) / totalSpan) * 100;
       if (left >= 0 && left <= 100) {
         labels.push({
-          label: cursor.toLocaleDateString("pl-PL", { month: "short", year: "2-digit" }),
+          label: new Date(t).toLocaleDateString("pl-PL", { month: "short", year: "2-digit", timeZone: "UTC" }),
           left,
         });
       }
-      cursor.setMonth(cursor.getMonth() + 1);
     }
 
     // Grupowanie etapow po projekcie
@@ -86,7 +94,9 @@ export function GanttChart({
     };
   }, [stages]);
 
-  const todayLeft = ((Date.now() - min) / span) * 100;
+  // Poludnie biezacej doby UTC, nie `Date.now()`: miedzy renderem na serwerze a hydratacja
+  // w przegladarce mijaja sekundy, a linia "dzis" nie moze sie przez to roznic.
+  const todayLeft = ((Math.floor(Date.now() / DAY) * DAY + DAY / 2 - min) / span) * 100;
 
   function position(startIso: string, endIso: string) {
     const start = new Date(startIso).getTime();
@@ -105,7 +115,7 @@ export function GanttChart({
           {months.map((m) => (
             <span
               key={m.label + m.left}
-              style={{ left: `${m.left}%` }}
+              style={{ left: pct(m.left) }}
               className="absolute top-2 font-mono text-[10px] uppercase text-muted"
             >
               {m.label}
@@ -143,21 +153,21 @@ export function GanttChart({
                     {/* Linia dnia dzisiejszego */}
                     {todayLeft >= 0 && todayLeft <= 100 && (
                       <div
-                        style={{ left: `${todayLeft}%` }}
+                        style={{ left: pct(todayLeft) }}
                         className="absolute inset-y-0 w-px bg-brand/50"
                         aria-hidden
                       />
                     )}
 
                     <div
-                      style={{ left: `${left}%`, width: `${width}%` }}
+                      style={{ left: pct(left), width: pct(width) }}
                       title={`${stage.name} · ${stage.progress}%`}
                       className={`absolute inset-y-1 overflow-hidden ${
                         RAG_BG[stage.ragStatus] ?? "bg-brand"
                       } opacity-30`}
                     />
                     <div
-                      style={{ left: `${left}%`, width: `${(width * stage.progress) / 100}%` }}
+                      style={{ left: pct(left), width: pct((width * stage.progress) / 100) }}
                       className={`absolute inset-y-1 ${
                         RAG_BG[stage.ragStatus] ?? "bg-brand"
                       }`}
@@ -172,7 +182,7 @@ export function GanttChart({
                         return (
                           <span
                             key={m.id}
-                            style={{ left: `calc(${msLeft}% - 5px)` }}
+                            style={{ left: `calc(${pct(msLeft)} - 5px)` }}
                             title={`${m.name} · ${formatDate(m.dueDate)}`}
                             className={`absolute top-1/2 h-2.5 w-2.5 -translate-y-1/2 rotate-45 border ${
                               m.done ? "border-good bg-good" : "border-accent bg-surface"

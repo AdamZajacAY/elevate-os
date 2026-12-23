@@ -170,7 +170,7 @@ export function FinancesClient({
         </div>
       </Card>
 
-      <div className="flex rounded-lg border border-border bg-surface p-0.5 w-fit">
+      <div className="flex w-fit max-w-full flex-wrap rounded-lg border border-border bg-surface p-0.5">
         {(Object.keys(TAB_LABEL) as Tab[]).map((t) => (
           <button
             key={t}

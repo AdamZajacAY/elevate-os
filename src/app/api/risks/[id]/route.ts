@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { riskUpdateSchema } from "@/server/validators/schemas";
-import { canManageTasksIn } from "@/server/access";
+import { canWriteProjectById } from "@/server/access";
 import { refreshRag } from "@/server/services/rag";
 import { audit } from "@/server/services/audit";
 
@@ -11,8 +11,8 @@ export const PATCH = withAuth<Ctx>("projects", async (user, req, ctx) => {
   const { id } = await ctx.params;
   const risk = await prisma.risk.findUnique({ where: { id }, select: { projectId: true } });
   if (!risk) return fail(404, "Ryzyko nie istnieje");
-  if (!(await canManageTasksIn(user.id, user.role, risk.projectId))) {
-    return fail(403, "Brak uprawnien do tego projektu");
+  if (!(await canWriteProjectById(user.id, user.role, risk.projectId))) {
+    return fail(403, "Zmienia opiekun projektu albo Administrator");
   }
 
   const data = await parseBody(req, riskUpdateSchema);
@@ -27,8 +27,8 @@ export const DELETE = withAuth<Ctx>("projects", async (user, _req, ctx) => {
   const { id } = await ctx.params;
   const risk = await prisma.risk.findUnique({ where: { id }, select: { projectId: true } });
   if (!risk) return fail(404, "Ryzyko nie istnieje");
-  if (!(await canManageTasksIn(user.id, user.role, risk.projectId))) {
-    return fail(403, "Brak uprawnien do tego projektu");
+  if (!(await canWriteProjectById(user.id, user.role, risk.projectId))) {
+    return fail(403, "Zmienia opiekun projektu albo Administrator");
   }
 
   await prisma.risk.delete({ where: { id } });

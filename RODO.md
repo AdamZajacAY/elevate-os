@@ -28,7 +28,7 @@ przetwarzanie nie jest sporadyczne. Rejestr trzeba prowadzić.
 | # | Czynność | Cel i podstawa | Osoby | Dane | Termin usunięcia |
 |---|---|---|---|---|---|
 | 1 | Konta i dostęp do platformy | organizacja pracy; art. 6 ust. 1 lit. b i f | pracownicy, współpracownicy | imię i nazwisko, e-mail, rola, stanowisko, FTE, stawka, ustawienia | czas współpracy; potem dezaktywacja, anonimizacja na żądanie |
-| 2 | Bezpieczeństwo systemu | ochrona systemu i danych; art. 6 ust. 1 lit. f | użytkownicy | e-mail, adres IP, czas i wynik logowania, metadane linków logowania, dziennik operacji | próby logowania 30 dni; linki 30 dni od wygaśnięcia; dziennik 2 lata |
+| 2 | Bezpieczeństwo systemu | ochrona systemu i danych; art. 6 ust. 1 lit. f | użytkownicy | e-mail, adres IP, czas i wynik logowania, metadane linków logowania, dziennik operacji (w tym historia zmian zadań), sekret weryfikacji dwuetapowej (zaszyfrowany) i skróty kodów zapasowych | próby logowania 30 dni; linki 30 dni od wygaśnięcia; dziennik 2 lata; sekret i kody do wyłączenia weryfikacji albo anonimizacji konta |
 | 3 | Sprzedaż i relacje z klientami | pozyskanie klienta i oferta; art. 6 ust. 1 lit. f | osoby kontaktowe klientów i potencjalnych klientów; klienci prowadzący JDG | imię i nazwisko, stanowisko, e-mail, telefon, poziom decyzyjny, notatki ze spotkań, historia szans | potencjalny klient: przegląd po 2 latach bez aktywności; klient: jak w pkt 4 |
 | 4 | Realizacja projektów | wykonanie umowy z klientem; art. 6 ust. 1 lit. b i f | osoby kontaktowe, użytkownicy | zadania, terminy, spotkania, komentarze i notatki (zadań i projektów), harmonogramy, ryzyka | 5 lat od zamknięcia ostatniego projektu klienta, potem przegląd i anonimizacja |
 | 5 | Współpraca z ekspertami | wykonanie umowy; art. 6 ust. 1 lit. b i f | eksperci zewnętrzni | imię i nazwisko, specjalizacja, firma, e-mail, telefon, stawka, dostępność, ocena, notatki | czas współpracy, potem anonimizacja na żądanie; dane rozliczeń jak w pkt 6 |
@@ -36,7 +36,7 @@ przetwarzanie nie jest sporadyczne. Rejestr trzeba prowadzić.
 | 7 | Analiza obłożenia i wyników | planowanie zasobów i rentowności; art. 6 ust. 1 lit. f | użytkownicy | obłożenie w % na osobę, godziny, KPI i OKR | jak źródłowe wpisy czasu; widoczne wyłącznie dla Administratora i Partnera |
 | 8 | Synchronizacja z Kalendarzem Google | wygoda pracy, na wniosek użytkownika; art. 6 ust. 1 lit. f | użytkownicy, osoby kontaktowe (jako uczestnicy spotkań) | tytuł, termin i miejsce zadań i spotkań, nazwa klienta | do odłączenia kalendarza; tokeny kasowane od razu |
 | 9 | Powiadomienia e-mail | informowanie o zadaniach i logowaniu; art. 6 ust. 1 lit. f | użytkownicy | e-mail, powód powiadomienia, link | przeczytane 30 dni; u dostawcy poczty wg jego retencji |
-| 10 | Kopie zapasowe | ciągłość działania; art. 6 ust. 1 lit. f | wszystkie powyższe | pełna zawartość bazy bez tokenów Google i linków logowania | kopie dzienne 14 dni; ręcznie pobrane — patrz pkt 5.3 |
+| 10 | Kopie zapasowe | ciągłość działania; art. 6 ust. 1 lit. f | wszystkie powyższe | pełna zawartość bazy bez tokenów Google, linków logowania i tokenów subskrypcji kalendarza | kopie dzienne 14 dni; ręcznie pobrane — patrz pkt 5.3 |
 | 11 | Obsługa żądań RODO | rozliczalność; art. 6 ust. 1 lit. c w zw. z art. 5 ust. 2 i art. 12 | osoby składające żądania | rodzaj żądania, podmiot, daty, kto obsłużył | **[do ustalenia]** — rekomendacja: 3 lata (przedawnienie roszczeń z art. 82) |
 
 **Odbiorcy (wspólni dla wszystkich czynności):** upoważnieni pracownicy w zakresie roli

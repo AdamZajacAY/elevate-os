@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { milestoneUpdateSchema } from "@/server/validators/schemas";
-import { canManageTasksIn } from "@/server/access";
+import { canWriteProjectById } from "@/server/access";
 import { refreshRag } from "@/server/services/rag";
 import { audit } from "@/server/services/audit";
 
@@ -14,8 +14,8 @@ export const PATCH = withAuth<Ctx>("projects", async (user, req, ctx) => {
     select: { projectId: true },
   });
   if (!milestone) return fail(404, "Kamień milowy nie istnieje");
-  if (!(await canManageTasksIn(user.id, user.role, milestone.projectId))) {
-    return fail(403, "Brak uprawnien do tego projektu");
+  if (!(await canWriteProjectById(user.id, user.role, milestone.projectId))) {
+    return fail(403, "Zmienia opiekun projektu albo Administrator");
   }
 
   const data = await parseBody(req, milestoneUpdateSchema);
@@ -33,8 +33,8 @@ export const DELETE = withAuth<Ctx>("projects", async (user, _req, ctx) => {
     select: { projectId: true },
   });
   if (!milestone) return fail(404, "Kamień milowy nie istnieje");
-  if (!(await canManageTasksIn(user.id, user.role, milestone.projectId))) {
-    return fail(403, "Brak uprawnien do tego projektu");
+  if (!(await canWriteProjectById(user.id, user.role, milestone.projectId))) {
+    return fail(403, "Zmienia opiekun projektu albo Administrator");
   }
 
   await prisma.milestone.delete({ where: { id } });

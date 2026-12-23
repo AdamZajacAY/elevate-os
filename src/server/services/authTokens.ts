@@ -141,10 +141,5 @@ export async function revokeAuthTokens(userId: string, purpose: AuthTokenPurpose
   });
 }
 
-/** Sciezka powrotu po zalogowaniu — wylacznie wzgledna, inaczej link bylby furtka do przekierowan. */
-export function safeCallbackPath(value: unknown): string | null {
-  if (typeof value !== "string") return null;
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return null;
-  if (value.startsWith("/login")) return null;
-  return value.slice(0, 300);
-}
+/** Sciezka powrotu po zalogowaniu — wspolna z formularzem logowania, patrz `lib/safePath`. */
+export { safeCallbackPath } from "@/lib/safePath";

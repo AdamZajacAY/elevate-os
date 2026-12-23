@@ -9,6 +9,13 @@ import { commitImport, prepareImport } from "@/server/services/taskImport";
  * inaczej 422 z tym samym podgladem.
  */
 export const POST = withAuth("tasks", async (user, req) => {
+  // Rozmiar sprawdzany przed wczytaniem: `formData()` buforuje cale cialo w pamieci,
+  // wiec wielki plik zajmowal RAM serwera, zanim doszlo do kontroli `file.size`.
+  // Zapas 64 KB na naglowki multipart i pozostale pola formularza.
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > IMPORT_MAX_BYTES + 64 * 1024) {
+    return fail(413, `Plik jest za duży — najwyżej ${IMPORT_MAX_BYTES / 1024 / 1024} MB.`);
+  }
   const form = await req.formData().catch(() => null);
   const file = form?.get("file");
   if (!form || !(file instanceof File)) return fail(422, "Wybierz plik CSV albo XLSX.");

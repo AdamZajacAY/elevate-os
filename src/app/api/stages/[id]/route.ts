@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { stageUpdateSchema } from "@/server/validators/schemas";
-import { isAdmin } from "@/lib/rbac";
+import { canWriteProject } from "@/lib/rbac";
 import { audit } from "@/server/services/audit";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -13,8 +13,9 @@ export const PATCH = withAuth<Ctx>("gantt", async (user, req, ctx) => {
     include: { project: { select: { ownerId: true } } },
   });
   if (!stage) return fail(404, "Etap nie istnieje");
-  if (user.role === "CONSULTANT" && stage.project.ownerId !== user.id) {
-    return fail(403, "Harmonogram prowadzi opiekun projektu");
+  // Jak przy zakladaniu etapu: Administrator albo opiekun projektu (spec 06).
+  if (!canWriteProject(user.role, user.id, stage.project)) {
+    return fail(403, "Harmonogram prowadzi opiekun projektu albo Administrator");
   }
 
   const data = await parseBody(req, stageUpdateSchema);
@@ -37,8 +38,8 @@ export const DELETE = withAuth<Ctx>("gantt", async (user, _req, ctx) => {
     include: { project: { select: { ownerId: true } } },
   });
   if (!stage) return fail(404, "Etap nie istnieje");
-  if (!isAdmin(user.role) && stage.project.ownerId !== user.id) {
-    return fail(403, "Brak uprawnien do usuniecia etapu");
+  if (!canWriteProject(user.role, user.id, stage.project)) {
+    return fail(403, "Harmonogram prowadzi opiekun projektu albo Administrator");
   }
   await prisma.projectStage.delete({ where: { id } });
   await audit(user.id, "DELETE", "stage", id);

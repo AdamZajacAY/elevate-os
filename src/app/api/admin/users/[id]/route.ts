@@ -5,6 +5,7 @@ import { userUpdateSchema } from "@/server/validators/schemas";
 import { audit } from "@/server/services/audit";
 import { revokeAuthTokens } from "@/server/services/authTokens";
 import { revokeSessions } from "@/server/session";
+import { passwordProblem } from "@/server/services/passwordPolicy";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -38,6 +39,12 @@ export const PATCH = withAuth<Ctx>("admin", async (user, req, ctx) => {
   }
 
   const { password, ...rest } = data;
+  if (password) {
+    const target = await prisma.user.findUnique({ where: { id }, select: { email: true } });
+    if (!target) return fail(404, "Konto nie istnieje");
+    const weak = passwordProblem(password, target.email);
+    if (weak) return fail(422, weak);
+  }
   const updated = await prisma.user.update({
     where: { id },
     data: {

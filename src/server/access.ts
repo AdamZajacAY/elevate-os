@@ -4,6 +4,7 @@ import {
   canManageClient,
   canManageOpportunity,
   canReadAllProjects,
+  canWriteProject,
   clientScopeWhere,
   isAdmin,
   projectScopeWhere,
@@ -35,6 +36,22 @@ export async function canViewProject(
     select: { id: true },
   });
   return !!hit;
+}
+
+/**
+ * Zapis na karcie projektu — sklad zespolu, kamienie milowe, ryzyka, harmonogram:
+ * Administrator albo opiekun projektu (spec 06, `canWriteProject`). Ta sama regula,
+ * ktora karta projektu decyduje, czy pokazac przyciski edycji. Wczesniej te trasy
+ * przepuszczaly kazdego, kto projekt widzi — np. konsultant z jednym zadaniem mogl
+ * przez API dopisac kogos do zespolu i w ten sposob dac mu wglad w projekt.
+ */
+export async function canWriteProjectById(
+  userId: string,
+  role: Role,
+  projectId: string,
+): Promise<boolean> {
+  const project = await prisma.project.findUnique({ where: { id: projectId }, select: { ownerId: true } });
+  return !!project && canWriteProject(role, userId, project);
 }
 
 /**

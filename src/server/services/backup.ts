@@ -50,7 +50,11 @@ export type BackupFile = { name: string; sizeBytes: number; createdAt: string };
  */
 async function dumpAllTables() {
   const queries = {
-    users: prisma.user.findMany(),
+    // Token kalendarza jest w bazie jawny i sam w sobie otwiera feed z terminami —
+    // nie wynosimy go w pliku kopii. Po odtworzeniu kazdy generuje nowy adres subskrypcji.
+    // Sekret weryfikacji dwuetapowej zostaje: jest zaszyfrowany, a bez niego odtworzone
+    // konta z wlaczona weryfikacja nie moglyby sie zalogowac.
+    users: prisma.user.findMany({ omit: { calendarToken: true } }),
     clients: prisma.client.findMany(),
     contacts: prisma.clientContact.findMany(),
     opportunities: prisma.opportunity.findMany(),

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
+import { safeCallbackPath } from "@/lib/safePath";
 
 const fieldLabel = "font-mono text-[10.5px] uppercase tracking-wider text-muted";
 const field =
@@ -32,7 +33,9 @@ export function LoginForm({
   const router = useRouter();
   const params = useSearchParams();
   // Bez jawnego celu ladujemy w korzeniu, ktory przekierowuje na widok startowy uzytkownika.
-  const callbackUrl = params.get("callbackUrl") ?? "/";
+  // Cel tylko wewnatrz aplikacji — `?callbackUrl=https://obca.pl` nie moze wyprowadzic
+  // swiezo zalogowanej osoby na podrobiona strone.
+  const callbackUrl = safeCallbackPath(params.get("callbackUrl")) ?? "/";
   // Powrot ze strony ustawienia hasla: komunikat i podpowiedziany adres.
   const passwordJustSet = params.get("haslo") === "ustawione";
 
@@ -42,19 +45,37 @@ export function LoginForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [linkSentTo, setLinkSentTo] = useState<string | null>(null);
+  // Drugi krok: konto z weryfikacja dwuetapowa — haslo bylo dobre, potrzebny kod.
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState("");
 
   async function onPasswordSubmit(e: React.FormEvent) {
     e.preventDefault();
     setPending(true);
     setError(null);
 
-    const res = await signIn("credentials", { email, password, redirect: false });
+    const res = await signIn("credentials", {
+      email,
+      password,
+      ...(needsCode ? { code } : {}),
+      redirect: false,
+    });
 
     if (res?.error) {
+      setPending(false);
+      if (res.code === "2fa_required") {
+        setNeedsCode(true);
+        return;
+      }
+      if (res.code === "2fa_invalid") {
+        setError("Kod się nie zgadza albo został już użyty. Wpisz aktualny kod z aplikacji.");
+        setCode("");
+        return;
+      }
       // Komunikat celowo nie rozroznia zlego hasla od nieistniejacego konta
       // ani od blokady — inaczej byłby wyrocznią, czy dany e-mail istnieje.
       setError("Nieprawidłowy e-mail lub hasło, albo konto jest zablokowane.");
-      setPending(false);
+      setNeedsCode(false);
       return;
     }
     router.push(callbackUrl);
@@ -95,7 +116,49 @@ export function LoginForm({
         </p>
       )}
 
-      {mode === "password" ? (
+      {mode === "password" && needsCode ? (
+        <form onSubmit={onPasswordSubmit}>
+          <p className="font-display text-[16px] font-bold text-ink">Weryfikacja dwuetapowa</p>
+          <p className="mt-1.5 text-[13px] leading-relaxed text-ink-soft">
+            Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej. Bez telefonu użyj jednego z kodów
+            zapasowych.
+          </p>
+          <label className="mt-4 block">
+            <span className={fieldLabel}>Kod z aplikacji</span>
+            <input
+              required
+              autoFocus
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={11}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              className={`${field} font-mono tracking-widest`}
+            />
+          </label>
+
+          {error && (
+            <p role="alert" className="mt-4 rounded-lg border border-crit bg-crit-soft px-3 py-2 text-[13px] text-crit">
+              {error}
+            </p>
+          )}
+
+          <button type="submit" disabled={pending || code.trim().length < 6} className={`mt-5 ${primaryButton}`}>
+            {pending ? "Sprawdzanie…" : "Potwierdź"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setNeedsCode(false);
+              setCode("");
+              setError(null);
+            }}
+            className="mt-3 w-full text-center text-[12.5px] text-muted hover:text-ink"
+          >
+            Wróć do hasła
+          </button>
+        </form>
+      ) : mode === "password" ? (
         <form onSubmit={onPasswordSubmit}>
           <label className="block">
             <span className={fieldLabel}>E-mail</span>

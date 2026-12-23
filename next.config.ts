@@ -21,6 +21,8 @@ const csp = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Bez naglowka "X-Powered-By: Next.js" — nie podpowiadamy, na czym stoi aplikacja.
+  poweredByHeader: false,
   async headers() {
     return [
       {

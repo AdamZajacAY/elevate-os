@@ -40,6 +40,11 @@ export default auth((req) => {
   // ktos moze ustawiac haslo na komputerze, na ktorym jest zalogowany kto inny.
   if (pathname.startsWith("/login/")) return;
   if (!isLoggedIn) {
+    // API odpowiada kodem, nie przekierowaniem: `fetch` szedl za 302 na strone logowania
+    // i dostawal HTML ze statusem 200, a integracje nie mialy jak odroznic braku sesji.
+    if (pathname.startsWith("/api/")) {
+      return Response.json({ error: "Wymagane logowanie" }, { status: 401 });
+    }
     const url = new URL("/login", req.nextUrl);
     url.searchParams.set("callbackUrl", pathname);
     return Response.redirect(url);

@@ -91,16 +91,18 @@ nie przetrwa utraty bazy (na planie free: skasowania po 30 dniach).
 Zaloguj się jako partner i jako konsultant obok siebie — różnica w widoczności pól finansowych
 i zakresie projektów jest natychmiast widoczna.
 
+Te hasła są publiczne (repozytorium jest publiczne), więc **na produkcji nie logują**
+(`NODE_ENV=production`) i nie da się ich nigdzie ustawić — patrz
+[BEZPIECZENSTWO.md](BEZPIECZENSTWO.md), sekcja 2. Seed jest wyłącznie do pracy lokalnej.
+
 ---
 
 ## Stos
 
-Next.js 15 (App Router) · React 19 · Prisma 7 · SQLite · NextAuth v5 · Tailwind 4 · Zod 4.
+Next.js 15 (App Router) · React 19 · Prisma 7 · PostgreSQL 16 · NextAuth v5 · Tailwind 4 · Zod 4.
 
-Baza rozwojowa to SQLite. Przejście na Supabase/Postgres wymaga trzech zmian:
-`provider` w `prisma/schema.prisma`, adaptera w [`src/lib/prisma.ts`](src/lib/prisma.ts)
-(`@prisma/adapter-pg`) i `DATABASE_URL`. Schemat jest pisany kompatybilnie — bez enumów
-Prismy, bez typów specyficznych dla SQLite.
+Baza to Postgres lokalnie i na produkcji (od września 2026; wcześniej SQLite). Schemat nadal
+nie używa enumów Prismy — wartości słownikowe są tekstem, walidowanym w Zod.
 
 ---
 
@@ -399,6 +401,32 @@ pierwszego terminu, w czasie polskim — call o 10:00 zostaje o 10:00 po zmianie
 - **RODO:** notatki autora są w eksporcie danych użytkownika, notatki przy zadaniach
   sprzedażowych — w eksporcie klienta; anonimizacja klienta czyści je jak komentarze.
   Kopie dzienne obejmują tabelę `notatki`.
+
+### Wyszukiwarka, menu na telefonie, historia zadania — audyt z 23.12.2026
+- **Wyszukiwarka globalna** — `Ctrl+K` / `⌘K` albo „Szukaj…” w menu. Projekty (kod, nazwa,
+  klient), zadania (kod, tytuł), klienci (nazwa, NIP), osoby kontaktowe (nazwisko, e-mail),
+  szanse i eksperci w jednym oknie; strzałki wybierają, Enter otwiera. Każdy rodzaj wyników
+  przechodzi przez ten sam zakres co listy w module — konsultant nie znajdzie projektu ani
+  klienta, którego nie widzi. Bez pól finansowych. Trasa `GET /api/search?q=` (min. 2 znaki),
+  logika w [`search.ts`](src/server/services/search.ts).
+- **Menu na telefonie.** Menu boczne jest ukryte poniżej 768 px i wcześniej nie miało zamiennika —
+  na telefonie nie dało się przejść do innego modułu ani się wylogować. Teraz u góry jest pasek
+  z wyszukiwarką, powiadomieniami i przyciskiem menu (wysuwany panel z tymi samymi pozycjami,
+  przełącznikiem motywu i „Wyloguj”).
+- **Historia zmian na karcie zadania** — zwinięta sekcja pod komentarzami: kto, kiedy i co
+  zmienił („status → W toku, priorytet → Wysoki”, „dodano współpracownika: …”), z dziennika
+  audytu, ostatnie 50 wpisów. Treści opisu nie pokazuje — tylko „zmieniono opis”.
+
+### Weryfikacja dwuetapowa — audyt z 23.12.2026
+Usprawnienia → **Weryfikacja dwuetapowa**: kod QR (albo klucz do wpisania ręcznie) dla
+aplikacji uwierzytelniającej, potwierdzenie pierwszym kodem, 8 kodów zapasowych pokazanych raz
+(do pobrania jako plik). Potem logowanie hasłem i linkiem z e-maila wymaga 6-cyfrowego kodu
+albo kodu zapasowego. Wyłączenie i nowe kody zapasowe — tylko z aktualnym kodem. Zgubiony
+telefon: Administracja → Konta i role → kolumna „Weryfikacja 2-etapowa” → Resetuj (wylogowuje
+osobę). Logowanie przez Google nie pyta o kod. Dane: kolumny `totp*` w `uzytkownicy`
+(migracja 14), sekret zaszyfrowany. Kod QR rysuje własny koder bez zależności
+([`qr.ts`](src/lib/qr.ts)), sprawdzony dekoderem systemowym. Szczegóły zabezpieczeń:
+[BEZPIECZENSTWO.md](BEZPIECZENSTWO.md), sekcja 2.
 
 ### Dashboard finansowy (spec 04) — Faza 3
 [`src/server/services/finance.ts`](src/server/services/finance.ts):
@@ -703,6 +731,9 @@ W skrócie:
   wyciek kopii bazy nie oddaje dostępu do kalendarzy.
 - **Blokada logowania** na dwóch poziomach: para (IP, e-mail) oraz sam e-mail — bo
   `X-Forwarded-For` pochodzi od klienta i można go zmyślić.
+- **Weryfikacja dwuetapowa (TOTP)** do włączenia przez każdego użytkownika, zasady haseł
+  (lista najczęstszych, hasła demonstracyjne zablokowane na produkcji), równy czas odpowiedzi
+  logowania i powrót po zalogowaniu tylko w obrębie aplikacji.
 - **Sesje odwoływalne**: zmiana hasła, dezaktywacja i „wyloguj na wszystkich urządzeniach”
   unieważniają wydane sesje od razu (`sessionsValidAfter`, migracja `10_sesje_rodo`).
 - **CSP z zamkniętą listą domen**, HSTS, `X-Frame-Options: DENY`, COOP i CORP; middleware
@@ -717,14 +748,16 @@ W skrócie:
 
 ## Czego jeszcze nie ma
 
-Zakres specyfikacji jest domknięty. Poza nim zostaje:
+Zakres specyfikacji jest domknięty. Stan po audycie z 23.12.2026 — pełna lista z uzasadnieniem
+w [AUDYT-2026-12.md](AUDYT-2026-12.md):
 
 | Zakres | Stan |
 |---|---|
-| Migracja na Postgres/Supabase | schemat kompatybilny; do zmiany: `provider` w schemacie, adapter w [`prisma.ts`](src/lib/prisma.ts), `VACUUM INTO` → `pg_dump` w [`backup.ts`](src/server/services/backup.ts) |
-| Odtworzenie z kopii przez interfejs | kopie dzienne powstają same i da się je pobrać, ale przywracanie robi się ręcznie |
-| Wysyłka poczty w produkcji | kod gotowy, wymaga `RESEND_API_KEY` i `EMAIL_FROM` — bez niej nie ma logowania linkiem, a link do hasła administrator przekazuje sam |
-| Logowanie Google i synchronizacja Kalendarza w produkcji | kod gotowy i przetestowany na podstawionym API Google; wymaga klienta OAuth z Google Cloud Console oraz `AUTH_GOOGLE_ID` i `AUTH_GOOGLE_SECRET` (instrukcja wyżej) |
+| Wysyłka poczty w produkcji | kod gotowy; na produkcji brak `RESEND_API_KEY` i `EMAIL_FROM` — nie ma logowania linkiem, powiadomienia zostają w aplikacji, link do hasła Administrator przekazuje sam |
+| Kopie poza serwerem i odtworzenie przez interfejs | kopie dzienne powstają same i da się je pobrać, ale leżą w tej samej bazie (plan free bez kopii dostawcy); przywracanie robi się ręcznie |
+| Podzadania i zależności między zadaniami | brak w modelu danych |
+| Załączniki do zadań i projektów | brak; wymaga decyzji o miejscu na pliki (dysk Rendera jest ulotny) |
+| Etykiety zadań, zapisane filtry | brak; filtry są w adresie strony |
 | Zmiana reguły istniejącej serii | regułę ustala się przy zakładaniu; zmiana częstotliwości = „Zakończ powtarzanie” i nowa seria (dane i godzinę zmienia „to i kolejne”) |
 
 ### Znane ostrzeżenie buildu

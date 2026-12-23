@@ -3,7 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { ok, fail } from "@/server/api";
 import { audit } from "@/server/services/audit";
-import { consumeAuthToken, revokeAuthTokens } from "@/server/services/authTokens";
+import { consumeAuthToken, peekAuthToken, revokeAuthTokens } from "@/server/services/authTokens";
+import { passwordProblem } from "@/server/services/passwordPolicy";
 
 const schema = z.object({
   token: z.string().min(1).max(200),
@@ -20,6 +21,12 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return fail(422, parsed.error.issues[0]?.message ?? "Nieprawidłowe dane");
   }
+
+  // Zasady hasla sprawdzane na podgladzie tokenu — odrzucone haslo nie zuzywa linku.
+  const owner = await peekAuthToken(parsed.data.token, "PASSWORD_RESET");
+  if (!owner) return fail(410, "Link wygasł albo został już użyty. Poproś administratora o nowy.");
+  const weak = passwordProblem(parsed.data.password, owner.email);
+  if (weak) return fail(422, weak);
 
   const user = await consumeAuthToken(parsed.data.token, "PASSWORD_RESET");
   if (!user) return fail(410, "Link wygasł albo został już użyty. Poproś administratora o nowy.");

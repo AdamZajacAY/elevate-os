@@ -51,6 +51,16 @@ model User {
   /// i przez "Wyloguj na wszystkich urzadzeniach".
   sessionsValidAfter DateTime?
 
+  /// Weryfikacja dwuetapowa (TOTP, RFC 6238). Sekret zaszyfrowany jak tokeny Google
+  /// (AES-256-GCM, klucz z AUTH_SECRET). Sekret bez `totpEnabledAt` to rozpoczeta,
+  /// niepotwierdzona konfiguracja — logowanie dziala wtedy bez kodu.
+  totpSecret        String?
+  totpEnabledAt     DateTime?
+  /// Ostatni zuzyty krok czasowy (30 s) — ten sam kod nie zaloguje drugi raz.
+  totpLastStep      Int?
+  /// Skroty SHA-256 kodow zapasowych (tablica JSON); kazdy kod dziala raz.
+  totpRecoveryCodes String?
+
   /// Znacznik anonimizacji (RODO art. 17). Konto z historia pracy nie jest kasowane —
   /// dane osobowe sa zastepowane, a wpisy czasu i autorstwo zostaja dla rozliczen.
   anonymizedAt DateTime?

@@ -9,16 +9,17 @@ import { Pill, priorityTone } from "@/components/ui/Pill";
 import { CommentThread } from "@/components/discussion/CommentThread";
 import { NotesPanel } from "@/components/discussion/NotesPanel";
 import { NOTE_ORDER, NOTE_SELECT, mentionCandidates } from "@/server/services/discussion";
+import { taskHistory } from "@/server/services/taskHistory";
 import { TimeLogger } from "@/components/tasks/TimeLogger";
 import { EditTaskButton } from "@/components/tasks/EditTaskButton";
 import { TaskCollaborators } from "@/components/tasks/TaskCollaborators";
 import { OverdueBadge } from "@/components/tasks/Overdue";
 import { TaskKindIcon } from "@/components/tasks/TaskKind";
 import { TASK_STATUS_LABEL, PRIORITY_LABEL, PHASE_LABEL, labelOf } from "@/lib/domain";
-import { formatDate, formatHours, formatTime, daysUntil, dayKey } from "@/lib/format";
+import { formatDate, formatDateTime, formatHours, formatTime, daysUntil, dayKey } from "@/lib/format";
 import { formatWhen, isOverdue, isScheduledKind, taskKindLabel } from "@/lib/tasks";
 import { describeRecurrence, ruleFromRow } from "@/lib/recurrence";
-import { notesWord } from "@/lib/discussion";
+import { changesWord, notesWord } from "@/lib/discussion";
 
 /** Link do spotkania online pokazujemy jako link; adres albo numer — jako tekst. */
 function isUrl(value: string): boolean {
@@ -86,7 +87,7 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
   const canOpenClient =
     canRead(user.role, "crm") && !!task.clientId && (await canViewClient(user.id, user.role, task.clientId));
 
-  const [teamMembers, mentionable] = await Promise.all([
+  const [teamMembers, mentionable, history] = await Promise.all([
     prisma.user.findMany({
       where: { isActive: true },
       select: { id: true, fullName: true },
@@ -94,6 +95,7 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
     }),
     // Wspomniec mozna tylko kogos, kto zadanie widzi — inaczej powiadomienie prowadzi w 404.
     mentionCandidates({ kind: "task", id: task.id, code: task.code, title: task.title }),
+    taskHistory(task.id),
   ]);
   const statusLabel = labelOf(TASK_STATUS_LABEL, task.status);
 
@@ -414,6 +416,35 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
               createdAt: c.createdAt.toISOString(),
             }))}
           />
+
+          {/* Historia z dziennika audytu — zwinieta, zeby nie przykrywala dyskusji. */}
+          <Card>
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4">
+                <span>
+                  <span className="block font-display text-[15.5px] font-bold text-ink">Historia zmian</span>
+                  <span className="block text-[12.5px] text-muted">
+                    {history.length === 0
+                      ? "brak zapisanych zmian"
+                      : `${history.length} ${changesWord(history.length)}${history.length === 50 ? " (ostatnie)" : ""}`}
+                  </span>
+                </span>
+                <span className="font-mono text-[11px] text-muted group-open:hidden">pokaż</span>
+                <span className="hidden font-mono text-[11px] text-muted group-open:inline">zwiń</span>
+              </summary>
+              {history.length > 0 && (
+                <ol className="space-y-2 border-t border-border px-5 py-4" aria-label="Historia zmian zadania">
+                  {history.map((h) => (
+                    <li key={h.id} className="text-[12.5px] leading-relaxed">
+                      <span className="font-mono text-[11px] text-muted">{formatDateTime(h.at)}</span>{" "}
+                      <span className="font-semibold text-ink">{h.who}</span>{" "}
+                      <span className="text-ink-soft">{h.text}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </details>
+          </Card>
         </div>
 
         <div className="space-y-5">

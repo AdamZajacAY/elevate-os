@@ -29,6 +29,16 @@ jest opiekunem, i tych, u których prowadzi szansę, a do tego szanse swoje i pr
 klientach (`clientScopeWhere`, `opportunityScopeWhere`). Rekord spoza zakresu zwraca 404.
 Opiekuna klienta i szansy zmienia tylko Partner albo Administrator.
 
+**Zapis na karcie projektu ma Administrator i opiekun projektu** (`canWriteProject`,
+`canWriteProjectById`): skład zespołu, kamienie milowe, ryzyka, harmonogram, checklista.
+Partner czyta cały portfel, ale zmienia tylko projekty, których jest opiekunem. Wykonawca
+prowadzi swoje zadania i rejestruje czas także w cudzym projekcie. Do audytu z 23.12.2026
+trasy zespołu, kamieni, ryzyk i harmonogramu przepuszczały każdego, kto projekt widzi —
+interfejs ukrywał przyciski, ale API nie.
+
+**API bez sesji odpowiada `401` w JSON**, a nie przekierowaniem na stronę logowania —
+`fetch` dostawał wcześniej HTML ze statusem 200.
+
 **Uprawnienia czytane są świeżo z bazy przy każdym żądaniu**
 ([`session.ts`](src/server/session.ts)), więc dezaktywacja konta i zmiana roli działają
 natychmiast, bez czekania na wygaśnięcie tokenu sesji.
@@ -47,6 +57,22 @@ wartość szansy (`value`) konsultant dostaje przy szansach, które prowadzi
 
 - **Hasła**: bcrypt z kosztem 12. Hash nigdy nie jest serializowany do odpowiedzi
   ani do eksportu danych.
+- **Zasady haseł** ([`passwordPolicy.ts`](src/server/services/passwordPolicy.ts)): minimum
+  10 znaków, a do tego odrzucane są hasła z krótkiej listy najczęstszych, jeden powtórzony
+  znak i hasło zawierające nazwę konta z adresu e-mail. Sprawdzane wszędzie, gdzie hasło
+  się ustawia: panel administratora, link do ustawienia hasła.
+- **Hasła kont demonstracyjnych** (README, `prisma/seed.ts`) są publiczne, bo repozytorium
+  jest publiczne. Nie da się ich nigdzie ustawić, a **na produkcji nie logują** —
+  nawet gdyby ktoś przez pomyłkę wsypał tam dane demonstracyjne. Próba trafia do dziennika
+  jako `LOGIN_BLOCKED_PUBLIC_PASSWORD`.
+- **Równy czas odpowiedzi**: hasło jest porównywane ze skrótem także wtedy, gdy konta nie ma
+  (skrót zastępczy). Wcześniej odpowiedź dla nieistniejącego adresu przychodziła o ~250 ms
+  szybciej i zdradzała, kto ma konto.
+- **Powrót po zalogowaniu** (`callbackUrl`, `next`) przyjmuje wyłącznie ścieżkę wewnątrz
+  aplikacji ([`safePath.ts`](src/lib/safePath.ts)). Odrzucane są adresy bezwzględne,
+  `//obca.pl`, warianty z `\` i ze znakami sterującymi (`/\t/obca.pl` przeglądarka
+  zamienia na `//obca.pl`). Wcześniej formularz logowania hasłem przechodził pod dowolny
+  adres z `?callbackUrl=`.
 - **Blokada logowania**: 5 nieudanych prób w oknie 15 minut na parę (IP, e-mail) **oraz**
   20 prób na sam e-mail niezależnie od adresu. Drugi limit istnieje dlatego, że nagłówek
   `X-Forwarded-For` pochodzi od klienta i można go zmyślić — ufamy mu wyłącznie, gdy
@@ -62,6 +88,27 @@ wartość szansy (`value`) konsultant dostaje przy szansach, które prowadzi
   adresu nie wystarcza: prywatne konto Google założone na służbowy adres przechodzi
   weryfikację, choć jego właściciel mógł dawno stracić dostęp do skrzynki.
 
+### Weryfikacja dwuetapowa (TOTP)
+
+Każdy użytkownik włącza ją sam w Usprawnienia → **Weryfikacja dwuetapowa**: kod QR albo klucz
+do wpisania w aplikacji uwierzytelniającej, potwierdzenie pierwszym kodem, 8 kodów zapasowych
+pokazanych jeden raz. Standard RFC 6238 (HMAC-SHA1, 6 cyfr, krok 30 s, tolerancja ±1 krok).
+
+| Zasada | Dlaczego |
+|---|---|
+| Kod wymagany przy logowaniu hasłem **i** linkiem z e-maila | link z e-maila to ten sam pierwszy składnik co hasło (dostęp do skrzynki) |
+| Zły kod przy linku z e-maila nie zużywa linku | kod sprawdzany jest przed zużyciem tokenu |
+| Ten sam kod nie zaloguje drugi raz | zapamiętany ostatni zużyty krok czasowy, zapis warunkowy |
+| Zły kod liczy się do limitu prób logowania; sukces zapisywany dopiero po kodzie | zapis sukcesu po samym haśle kasował licznik — 6 cyfr dałoby się zgadywać bez końca |
+| Sekret zaszyfrowany AES-256-GCM, kody zapasowe tylko jako skróty SHA-256 | wyciek kopii bazy nie pozwala generować kodów |
+| Wyłączenie i nowe kody zapasowe wymagają aktualnego kodu | sama sesja na pozostawionym komputerze nie zdejmuje zabezpieczenia |
+| Administrator resetuje weryfikację cudzego konta (zgubiony telefon) i to wylogowuje osobę | skradziony telefon nie zostawia ważnych sesji |
+| Logowanie przez Google nie pyta o kod | tożsamość potwierdza Google; drugi składnik zapewnia polityka konta Google Workspace |
+
+Panel kont pokazuje, kto ma weryfikację włączoną; konta Administratora i Partnera bez niej
+są wyróżnione. Weryfikacja jest dobrowolna — wymuszenie dla ról jest decyzją organizacyjną
+(sekcja 10).
+
 ### Sesje i ich odwoływanie
 
 Sesja to JWT ważny 12 godzin. Token niesie chwilę zalogowania (`authTime`); każde żądanie
@@ -73,6 +120,7 @@ Sesja wystawiona wcześniej jest odrzucana, choć jej podpis nadal jest poprawny
 | Zmiana hasła — własna z linku albo przez Administratora | wszystkie sesje konta wygasają; niewykorzystane linki logowania i zmiany hasła przestają działać |
 | „Wyloguj na wszystkich urządzeniach" (Usprawnienia → Twoje dane i prywatność) | wszystkie sesje konta wygasają, łącznie z bieżącą |
 | Dezaktywacja konta | natychmiast, przy następnym żądaniu |
+| Reset weryfikacji dwuetapowej przez Administratora | wszystkie sesje konta wygasają |
 
 Odrzucona sesja trafia na `/login/wyloguj`, które kasuje ciasteczko i wraca na stronę
 logowania z komunikatem. Bez tego przekierowania middleware widziałby ważny podpis
@@ -86,7 +134,9 @@ i odsyłał z logowania z powrotem do aplikacji — w pętli.
 |---|---|
 | Hasła użytkowników | bcrypt (koszt 12), nieodwracalnie |
 | Tokeny OAuth Google | **AES-256-GCM w spoczynku** ([`crypto.ts`](src/server/services/crypto.ts)) |
-| Token subskrypcji kalendarza | 32 bajty losowe, odwoływalny przez wygenerowanie nowego |
+| Token subskrypcji kalendarza | 32 bajty losowe, odwoływalny przez wygenerowanie nowego; nie trafia do kopii zapasowych |
+| Sekret weryfikacji dwuetapowej | **AES-256-GCM w spoczynku**, jak tokeny Google |
+| Kody zapasowe weryfikacji | skrót SHA-256, każdy działa raz |
 | `CRON_SECRET` | porównanie stałoczasowe (`timingSafeEqual`) |
 | `state` w OAuth | HMAC-SHA256 z `AUTH_SECRET`, ważność 10 minut |
 
@@ -134,6 +184,7 @@ Ustawiane w [`next.config.ts`](next.config.ts):
   obca strona nie dostaje uchwytu do okna aplikacji, a odpowiedzi nie dają się osadzić
   na cudzych stronach.
 - `Strict-Transport-Security` (produkcja) — `max-age=63072000; includeSubDomains; preload`.
+- Bez `X-Powered-By` — odpowiedź nie podpowiada, na czym stoi aplikacja.
 
 **Znane ustępstwo:** CSP dopuszcza `'unsafe-inline'` w skryptach, bo Next.js wstrzykuje
 skrypty hydratacji inline. Domknięcie wymaga CSP z nonce generowanym w middleware —
@@ -192,8 +243,10 @@ Zrzut logiczny wszystkich tabel w JSON. **Dzienna** robi się sama przy pierwszy
 i leży w bazie (gzip) przez 14 dni; **ręczną** Administrator pobiera z panelu. Pobierać
 kopie może wyłącznie Administrator, a każde pobranie trafia do dziennika audytu.
 
-- W kopii są wszystkie dane osobowe i skróty haseł; nie ma tokenów Google ani linków
-  logowania.
+- W kopii są wszystkie dane osobowe i skróty haseł; nie ma tokenów Google, linków
+  logowania ani tokenów subskrypcji kalendarza (po odtworzeniu każdy generuje nowy adres
+  subskrypcji). Sekret weryfikacji dwuetapowej zostaje — jest zaszyfrowany, a bez niego
+  odtworzone konta z weryfikacją nie mogłyby się zalogować.
 - Dane osoby zanonimizowanej zostają w kopiach dziennych najdłużej 14 dni — po tym czasie
   kopia z nimi jest kasowana. Po odtworzeniu bazy z kopii trzeba ponowić anonimizacje
   z rejestru żądań RODO.
@@ -305,7 +358,8 @@ klientów — wychodzi poza kontrolowany kanał.
 
 ## 10. Czego brakuje
 
-Stan po audycie z 07.12.2026 — szczegóły w [AUDYT-BEZPIECZENSTWA.md](AUDYT-BEZPIECZENSTWA.md).
+Stan po audycie z 23.12.2026 — szczegóły w [AUDYT-2026-12.md](AUDYT-2026-12.md)
+(wcześniejszy: [AUDYT-BEZPIECZENSTWA.md](AUDYT-BEZPIECZENSTWA.md)).
 
 | Obszar | Stan | Kto |
 |---|---|---|
@@ -313,7 +367,8 @@ Stan po audycie z 07.12.2026 — szczegóły w [AUDYT-BEZPIECZENSTWA.md](AUDYT-B
 | Kopie zapasowe poza serwerem, szyfrowane | kopia dzienna jest automatyczna, ale leży w tej samej bazie; plan free bazy na Render nie ma kopii | decyzja o płatnym planie |
 | Umowy powierzenia z podprocesorami | Render, Resend, Google — do zaakceptowania (zwykle DPA w panelu dostawcy) | Administrator danych |
 | Polityka prywatności | napisana; do zatwierdzenia, uzupełnienia KRS i NIP w `legal.ts` i publikacji linku na adviseyou.pl | Administrator danych |
-| Uwierzytelnianie dwuskładnikowe | brak; zalecane co najmniej dla Administratora i Partnera | rozwój |
+| Wymuszenie weryfikacji dwuetapowej | weryfikacja jest wdrożona i dobrowolna; zalecane włączenie co najmniej dla Administratora i Partnera, a potem decyzja o wymuszeniu | Administrator |
+| Poczta transakcyjna w produkcji | nieskonfigurowana: nie działa logowanie linkiem, powiadomienia zostają w aplikacji, link do hasła Administrator przekazuje sam | operacje |
 | CSP bez `'unsafe-inline'` | wymaga nonce w middleware | rozwój |
 | Ograniczanie liczby żądań poza logowaniem | limity są na logowaniu i linkach z e-maila, nie na reszcie API | rozwój |
 | Odtworzenie z kopii przez interfejs | robi się ręcznie na serwerze | rozwój |

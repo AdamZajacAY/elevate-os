@@ -7,6 +7,10 @@ wdrożenie na Render · **Dokumenty wynikowe:** [BEZPIECZENSTWO.md](BEZPIECZENST
 > Audyt techniczny przeprowadzony na kodzie źródłowym. Nie zastępuje opinii prawnej
 > ani testu penetracyjnego wykonanego przez niezależny podmiot.
 
+> **Kolejny audyt: 23.12.2026** — [AUDYT-2026-12.md](AUDYT-2026-12.md). Zamknął S13
+> (weryfikacja dwuetapowa) i dziesięć nowych ustaleń; pozostałe otwarte pozycje z tej listy
+> są tam przeniesione.
+
 ---
 
 ## Wynik w skrócie
@@ -83,7 +87,7 @@ Google, których nie ma w środowisku testowym.
 | S10 | niska | A04 | Odłączenie Kalendarza Google niemożliwe po zmianie `AUTH_SECRET` | **naprawione** |
 | S11 | średnia | A05 | **Repozytorium kodu jest publiczne.** Nie zawiera sekretów, ale ujawnia architekturę zabezpieczeń i dokumentację wewnętrzną | **otwarte** — przełączyć na prywatne |
 | S12 | średnia | A04 | Kopie dzienne leżą w tej samej bazie; baza na planie free nie ma kopii dostawcy | **otwarte** — płatny plan bazy albo kopie poza serwerem |
-| S13 | średnia | A07 | Brak uwierzytelniania dwuskładnikowego | **otwarte** — rekomendowane co najmniej dla ról Administrator i Partner |
+| S13 | średnia | A07 | Brak uwierzytelniania dwuskładnikowego | **naprawione 23.12.2026:** weryfikacja dwuetapowa TOTP z kodami zapasowymi; włączyć co najmniej na kontach Administratora i Partnera |
 | S14 | niska | A03 | CSP dopuszcza skrypty inline (wymóg Next.js bez nonce) | **zaakceptowane** — CSP z nonce jako dalszy krok |
 | S15 | niska | A07 | Limit prób logowania liczony po IP z `X-Forwarded-For` — pierwsza wartość pochodzi od klienta | **zaakceptowane** — niezależny limit na adres e-mail działa zawsze |
 | S16 | niska | A06 | 5 podatności w narzędziach budowania (`postcss` w Next.js, `effect` w CLI Prismy). Działają tylko przy budowaniu na naszym kodzie | **zaakceptowane** — naprawa wymaga zmiany wersji głównej (Next 16) |
@@ -133,4 +137,4 @@ BEZPIECZENSTWO.md i RODO.md odpowiadają na typowe pytania takich ankiet.
 | 7 | Decyzja o ocenie skutków (DPIA), z uzasadnieniem | Administrator danych | R15 |
 | 8 | Upoważnienia i zobowiązania do poufności dla każdej osoby z kontem | Administrator danych | RODO.md sekcja 7 |
 | 9 | Jeśli zespół loguje się kontami Google: ustawić `GOOGLE_WORKSPACE_DOMAIN` na Render — ogranicza logowanie Google do domeny firmy | operacje | S4 |
-| 10 | Uwierzytelnianie dwuskładnikowe | rozwój | S13 |
+| 10 | Włączyć weryfikację dwuetapową (wdrożona 23.12) na kontach Administratora i Partnera | każdy z tych użytkowników | S13 |

@@ -63,6 +63,9 @@ export async function exportUserData(userId: string) {
       lastLoginAt: true,
       createdAt: true,
       anonymizedAt: true,
+      // Art. 15: osoba dowiaduje sie, ze weryfikacja jest wlaczona i od kiedy.
+      // Sekretu i skrotow kodow zapasowych nie wydajemy — to dane uwierzytelniajace.
+      totpEnabledAt: true,
     },
   });
   if (!user) return null;
@@ -336,6 +339,10 @@ export async function anonymizeUser(userId: string): Promise<void> {
         position: null,
         passwordHash: null,
         calendarToken: null,
+        totpSecret: null,
+        totpEnabledAt: null,
+        totpLastStep: null,
+        totpRecoveryCodes: null,
         isActive: false,
         anonymizedAt: new Date(),
       },

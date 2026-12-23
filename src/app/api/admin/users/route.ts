@@ -4,6 +4,7 @@ import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { userCreateSchema } from "@/server/validators/schemas";
 import { redactMany } from "@/lib/redact";
 import { audit } from "@/server/services/audit";
+import { passwordProblem } from "@/server/services/passwordPolicy";
 
 export const GET = withAuth("admin", async (user) => {
   const users = await prisma.user.findMany({
@@ -31,6 +32,8 @@ export const POST = withAuth("admin", async (user, req) => {
   const email = data.email.trim().toLowerCase();
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) return fail(409, "Konto o tym adresie już istnieje");
+  const weak = passwordProblem(data.password, email);
+  if (weak) return fail(422, weak);
 
   const created = await prisma.user.create({
     data: {

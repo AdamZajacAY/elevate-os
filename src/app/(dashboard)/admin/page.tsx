@@ -24,6 +24,7 @@ export default async function AdminPage() {
         fte: true,
         hourlyRate: true,
         lastLoginAt: true,
+        totpEnabledAt: true,
         _count: { select: { ownedProjects: true, tasks: true } },
       },
       orderBy: [{ isActive: "desc" }, { fullName: "asc" }],
@@ -67,6 +68,7 @@ export default async function AdminPage() {
         fte: u.fte,
         hourlyRate: u.hourlyRate,
         lastLoginAt: u.lastLoginAt ? u.lastLoginAt.toISOString() : null,
+        twoFactor: !!u.totpEnabledAt,
         ownedProjects: u._count.ownedProjects,
         tasks: u._count.tasks,
       }))}

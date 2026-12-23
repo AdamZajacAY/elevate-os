@@ -26,6 +26,7 @@ type UserRow = {
   fte: number;
   hourlyRate: number | null;
   lastLoginAt: string | null;
+  twoFactor: boolean;
   ownedProjects: number;
   tasks: number;
 };
@@ -137,6 +138,17 @@ export function AdminClient({
     router.refresh();
   }
 
+  async function resetTwoFactor(u: UserRow) {
+    if (!confirm(`Zresetować weryfikację dwuetapową konta ${u.fullName}? Osoba zostanie wylogowana i zaloguje się samym hasłem, dopóki nie włączy weryfikacji ponownie.`)) return;
+    setError(null);
+    const res = await fetch(`/api/admin/users/${u.id}/two-factor`, { method: "DELETE" });
+    if (!res.ok) {
+      setError(await readError(res, "Nie udało się zresetować weryfikacji."));
+      return;
+    }
+    router.refresh();
+  }
+
   const activeAdmins = users.filter((u) => u.role === "ADMIN" && u.isActive).length;
 
   return (
@@ -162,7 +174,7 @@ export function AdminClient({
         )}
       </header>
 
-      <div className="flex rounded-lg border border-border bg-surface p-0.5 w-fit">
+      <div className="flex w-fit max-w-full flex-wrap rounded-lg border border-border bg-surface p-0.5">
         {(Object.keys(TAB_LABEL) as Tab[]).map((t) => (
           <button
             key={t}
@@ -184,7 +196,7 @@ export function AdminClient({
 
       {tab === "konta" && (
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-[1000px] text-[13px]">
+          <table className="w-full min-w-[1120px] text-[13px]">
             <thead>
               <tr className="border-b border-border bg-surface-2 text-left font-mono text-[10.5px] uppercase tracking-wider text-muted">
                 <th className="px-4 py-3">Osoba</th>
@@ -193,6 +205,7 @@ export function AdminClient({
                 <th className="px-4 py-3 text-right">Stawka</th>
                 <th className="px-4 py-3 text-right">Projekty</th>
                 <th className="px-4 py-3">Ostatnie logowanie</th>
+                <th className="px-4 py-3">Weryfikacja 2-etapowa</th>
                 <th className="px-4 py-3">Hasło</th>
                 <th className="px-4 py-3">Konto</th>
               </tr>
@@ -241,6 +254,27 @@ export function AdminClient({
                     </td>
                     <td className="px-4 py-2.5 font-mono text-[11px] text-muted">
                       {u.lastLoginAt ? formatDate(u.lastLoginAt) : "nigdy"}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      {u.anonymized ? (
+                        <span className="text-[11.5px] text-muted">—</span>
+                      ) : u.twoFactor ? (
+                        <span className="flex items-center gap-2">
+                          <Pill tone="good">włączona</Pill>
+                          {u.id !== currentUserId && (
+                            <button
+                              onClick={() => resetTwoFactor(u)}
+                              className="text-[11.5px] font-semibold text-muted hover:text-crit"
+                            >
+                              Resetuj
+                            </button>
+                          )}
+                        </span>
+                      ) : (
+                        // Konta z dostepem do finansow i administracji bez drugiego skladnika
+                        // sa wyroznione — to je warto zabezpieczyc w pierwszej kolejnosci.
+                        <Pill tone={u.role === "CONSULTANT" ? "neutral" : "warn"}>wyłączona</Pill>
+                      )}
                     </td>
                     <td className="px-4 py-2.5">
                       {u.anonymized ? (

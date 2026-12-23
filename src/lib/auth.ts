@@ -1,4 +1,4 @@
-import NextAuth from "next-auth";
+import NextAuth, { CredentialsSignin } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
@@ -6,8 +6,55 @@ import { prisma } from "@/lib/prisma";
 import { authConfig } from "@/lib/auth.config";
 import { checkLoginRateLimit, recordLoginAttempt, clientIp } from "@/server/services/loginGuard";
 import { audit } from "@/server/services/audit";
-import { consumeAuthToken } from "@/server/services/authTokens";
+import { consumeAuthToken, peekAuthToken } from "@/server/services/authTokens";
 import { emailConfigured } from "@/server/services/email";
+import { hasTwoFactor, verifySecondFactor } from "@/server/services/twoFactor";
+import { publishedPasswordBlocked } from "@/server/services/passwordPolicy";
+
+/**
+ * Drugi krok logowania. Kod bledu trafia do przegladarki (`res.code` z `signIn`),
+ * wiec formularz wie, ze ma poprosic o kod z aplikacji. Pada dopiero po poprawnym
+ * hasle albo waznym linku — nie mowi nic komus, kto zgaduje hasla.
+ */
+class SecondFactorRequired extends CredentialsSignin {
+  code = "2fa_required";
+}
+class SecondFactorInvalid extends CredentialsSignin {
+  code = "2fa_invalid";
+}
+
+/**
+ * Wspolny dla hasla i linku z e-maila: konto z weryfikacja dwuetapowa wymaga kodu
+ * z aplikacji albo kodu zapasowego. Nieudany kod liczy sie do limitu prob logowania
+ * jak zle haslo — bez tego 6 cyfr daloby sie zgadywac bez konca.
+ */
+async function requireSecondFactor(
+  userId: string,
+  email: string,
+  ip: string,
+  code: string,
+): Promise<void> {
+  if (!(await hasTwoFactor(userId))) return;
+  if (!code) throw new SecondFactorRequired();
+  if (!(await checkLoginRateLimit(email, ip))) throw new SecondFactorInvalid();
+  const result = await verifySecondFactor(userId, code);
+  if (!result.ok) {
+    await recordLoginAttempt(email, ip, false);
+    await audit(userId, "LOGIN_2FA_FAILED", "user", userId);
+    throw new SecondFactorInvalid();
+  }
+  await audit(userId, "LOGIN_2FA", "user", userId, {
+    method: result.method,
+    ...(result.method === "recovery" ? { recoveryCodesLeft: result.recoveryCodesLeft } : {}),
+  });
+}
+
+/**
+ * Skrot bcrypt (koszt 12) do porownania, gdy konta nie ma. Bez tego odpowiedz dla
+ * nieistniejacego adresu przychodzila o ~250 ms szybciej niz dla istniejacego,
+ * a roznica czasu mowila, kto ma konto w systemie.
+ */
+const DUMMY_HASH = "$2b$12$CwTycUXWue0Thq9StjUM0uJ8.p8b6sE6z0Ggx3uQ1r8rQyQe2Uq9a";
 
 /**
  * Logowanie Google (spec 09) — "logowanie bez zarzadzania kolejnym haslem".
@@ -133,9 +180,21 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     Credentials({
       id: "magic-link",
       name: "Link z e-maila",
-      credentials: { token: {} },
-      async authorize(credentials) {
-        const user = await consumeAuthToken(String(credentials?.token ?? ""), "MAGIC_LINK");
+      credentials: { token: {}, code: {} },
+      async authorize(credentials, request) {
+        const token = String(credentials?.token ?? "");
+        // Najpierw drugi skladnik, dopiero potem zuzycie linku — zly kod nie "pali"
+        // jednorazowego linku, mozna poprawic kod i sprobowac jeszcze raz.
+        const owner = await peekAuthToken(token, "MAGIC_LINK");
+        if (!owner) return null;
+        await requireSecondFactor(
+          owner.id,
+          owner.email,
+          clientIp(request?.headers),
+          String(credentials?.code ?? "").trim(),
+        );
+
+        const user = await consumeAuthToken(token, "MAGIC_LINK");
         if (!user) return null;
 
         await prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
@@ -144,7 +203,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       },
     }),
     Credentials({
-      credentials: { email: {}, password: {} },
+      credentials: { email: {}, password: {}, code: {} },
       async authorize(credentials, request) {
         const email = String(credentials?.email ?? "").trim().toLowerCase();
         const password = String(credentials?.password ?? "");
@@ -155,14 +214,31 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         // Blokada logowania — limit prob w oknie czasowym per para (IP, e-mail). Spec 10.
         if (!(await checkLoginRateLimit(email, ip))) return null;
 
-        const user = await prisma.user.findUnique({ where: { email } });
-        const ok =
-          !!user?.passwordHash &&
-          user.isActive &&
-          (await bcrypt.compare(password, user.passwordHash));
+        const user = await prisma.user.findUnique({
+          where: { email },
+          select: { id: true, email: true, fullName: true, role: true, isActive: true, passwordHash: true },
+        });
+        // Porownanie skrotu zawsze, takze bez konta — rowny czas odpowiedzi.
+        const hashOk = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
+        const ok = !!user?.passwordHash && user.isActive && hashOk;
 
-        await recordLoginAttempt(email, ip, ok);
-        if (!ok || !user) return null;
+        if (ok && user && publishedPasswordBlocked(password)) {
+          // Haslo z publicznego README — na produkcji traktowane jak zle. Wlasciciel
+          // konta wchodzi linkiem z e-maila albo linkiem do hasla od Administratora.
+          await recordLoginAttempt(email, ip, false);
+          await audit(user.id, "LOGIN_BLOCKED_PUBLIC_PASSWORD", "user", user.id);
+          return null;
+        }
+
+        if (!ok || !user) {
+          await recordLoginAttempt(email, ip, false);
+          return null;
+        }
+
+        // Sukces zapisujemy dopiero po drugim skladniku. Zapis po samym hasle kasowal
+        // licznik nieudanych prob, a wtedy kod z aplikacji dalo sie zgadywac bez konca.
+        await requireSecondFactor(user.id, email, ip, String(credentials?.code ?? "").trim());
+        await recordLoginAttempt(email, ip, true);
 
         await prisma.user.update({
           where: { id: user.id },

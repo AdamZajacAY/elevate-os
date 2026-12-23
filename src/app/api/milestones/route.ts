@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { withAuth, parseBody, ok, fail } from "@/server/api";
 import { milestoneCreateSchema } from "@/server/validators/schemas";
-import { canManageTasksIn } from "@/server/access";
+import { canWriteProjectById } from "@/server/access";
 import { refreshRag } from "@/server/services/rag";
 import { audit } from "@/server/services/audit";
 
@@ -13,8 +13,8 @@ import { audit } from "@/server/services/audit";
 export const POST = withAuth("projects", async (user, req) => {
   const data = await parseBody(req, milestoneCreateSchema);
 
-  if (!(await canManageTasksIn(user.id, user.role, data.projectId))) {
-    return fail(403, "Brak uprawnien do tego projektu");
+  if (!(await canWriteProjectById(user.id, user.role, data.projectId))) {
+    return fail(403, "Zmienia opiekun projektu albo Administrator");
   }
 
   const milestone = await prisma.milestone.create({ data });
