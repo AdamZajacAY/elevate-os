@@ -131,7 +131,7 @@ BEZPIECZENSTWO.md i RODO.md odpowiadają na typowe pytania takich ankiet.
 | 1 | Przełączyć repozytorium GitHub na prywatne | właściciel repozytorium | S11 |
 | 2 | Kopie bazy poza serwerem: płatny plan bazy na Render z kopiami albo regularne pobieranie kopii na zaszyfrowany dysk | zarząd | S12 |
 | 3 | Zaakceptować i zarchiwizować umowy powierzenia: Render, Resend, Google Workspace; sprawdzić certyfikację DPF | Administrator danych | R12 |
-| 4 | Uzupełnić KRS i NIP w `src/lib/legal.ts`, zatwierdzić politykę prywatności | Administrator danych | R1 |
+| 4 | ~~Uzupełnić KRS i NIP w `src/lib/legal.ts`~~ (uzupełnione 23.12.2026), zatwierdzić politykę prywatności | Administrator danych | R1 |
 | 5 | Link do polityki: stopka e-maili, umowy z klientami i ekspertami, strona adviseyou.pl, ekran zgody Google OAuth | Administrator danych | R13 |
 | 6 | Zatwierdzić RODO.md: rejestr czynności, procedury, osoba odpowiedzialna za naruszenia | Administrator danych | R14 |
 | 7 | Decyzja o ocenie skutków (DPIA), z uzasadnieniem | Administrator danych | R15 |

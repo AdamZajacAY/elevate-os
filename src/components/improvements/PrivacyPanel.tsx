@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { readError } from "@/components/crm/Dialog";
-import { LEGAL } from "@/lib/legal";
+import { LEGAL, LEGAL_SHORT } from "@/lib/legal";
 
 /**
  * Prawa osoby, ktora korzysta z platformy (RODO art. 15–21), dostepne bez pytania
@@ -74,6 +74,7 @@ export function PrivacyPanel() {
         </div>
 
         <p className="border-t border-border pt-3 text-[12px] leading-relaxed text-muted">
+          Administrator danych: {LEGAL_SHORT}.{" "}
           Sprostowanie, usunięcie danych, ograniczenie przetwarzania albo sprzeciw — napisz na{" "}
           <a href={`mailto:${LEGAL.privacyEmail}`} className="text-accent hover:underline">
             {LEGAL.privacyEmail}

@@ -9,8 +9,10 @@ oceny skutków. Opis zabezpieczeń technicznych jest w [BEZPIECZENSTWO.md](BEZPI
 > za ochronę danych w Advise You Sp. z o.o. Pola oznaczone **[do uzupełnienia]** wymagają
 > danych, których nie ma w systemie.
 
-**Administrator danych:** Advise You Sp. z o.o., ul. Dąbrowskiego 75/38, 60-523 Poznań,
-KRS **[do uzupełnienia]**, NIP **[do uzupełnienia]**. Kontakt w sprawach danych:
+**Administrator danych:** Advise You spółka z ograniczoną odpowiedzialnością z siedzibą w Poznaniu,
+ul. Jana Henryka Dąbrowskiego 75/38, 60-523 Poznań, KRS 0001167883 (Sąd Rejonowy Poznań – Nowe
+Miasto i Wilda w Poznaniu, VIII Wydział Gospodarczy KRS), NIP 7812087928, REGON 541495770,
+kapitał zakładowy 5 000,00 zł. Kontakt w sprawach danych:
 consulting@adviseyou.pl. Wszystkie te dane są w [`src/lib/legal.ts`](src/lib/legal.ts),
 skąd czyta je polityka prywatności.
 

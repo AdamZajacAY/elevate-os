@@ -97,10 +97,11 @@ export default function PrivacyPolicyPage() {
 
         <Section n={1} title="Administrator danych">
           <p>
-            Administratorem danych osobowych jest <strong>{LEGAL.controllerName}</strong>,{" "}
-            {LEGAL.controllerAddress}
-            {LEGAL.krs && <>, KRS {LEGAL.krs}</>}
-            {LEGAL.nip && <>, NIP {LEGAL.nip}</>}. W sprawach danych osobowych napisz na {mail}.
+            Administratorem danych osobowych jest <strong>{LEGAL.controllerFullName}</strong>{" "}
+            z siedzibą {LEGAL.controllerSeat}, {LEGAL.controllerAddress}, wpisana do rejestru
+            przedsiębiorców Krajowego Rejestru Sądowego prowadzonego przez {LEGAL.registryCourt}{" "}
+            pod numerem KRS {LEGAL.krs}, NIP {LEGAL.nip}, REGON {LEGAL.regon}, kapitał zakładowy{" "}
+            {LEGAL.shareCapital}. W sprawach danych osobowych napisz na {mail}.
           </p>
           <p>
             {LEGAL.dpoEmail ? (
@@ -316,6 +317,11 @@ export default function PrivacyPolicyPage() {
             jest zawsze pod tym adresem, z numerem wersji i datą obowiązywania na górze strony.
           </p>
         </Section>
+
+        <footer className="mt-12 border-t border-border pt-4 text-[12px] leading-relaxed text-muted">
+          {LEGAL.controllerFullName}, {LEGAL.controllerAddress} · {LEGAL.registryCourt} · KRS{" "}
+          {LEGAL.krs} · NIP {LEGAL.nip} · REGON {LEGAL.regon} · kapitał zakładowy {LEGAL.shareCapital}
+        </footer>
       </article>
     </main>
   );

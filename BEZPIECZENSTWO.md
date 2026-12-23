@@ -366,7 +366,7 @@ Stan po audycie z 23.12.2026 — szczegóły w [AUDYT-2026-12.md](AUDYT-2026-12.
 | Repozytorium kodu jest publiczne | do przełączenia na prywatne: kod nie zawiera sekretów, ale ujawnia całą architekturę zabezpieczeń | właściciel repozytorium |
 | Kopie zapasowe poza serwerem, szyfrowane | kopia dzienna jest automatyczna, ale leży w tej samej bazie; plan free bazy na Render nie ma kopii | decyzja o płatnym planie |
 | Umowy powierzenia z podprocesorami | Render, Resend, Google — do zaakceptowania (zwykle DPA w panelu dostawcy) | Administrator danych |
-| Polityka prywatności | napisana; do zatwierdzenia, uzupełnienia KRS i NIP w `legal.ts` i publikacji linku na adviseyou.pl | Administrator danych |
+| Polityka prywatności | napisana, z pełnymi danymi rejestrowymi spółki (23.12.2026); do zatwierdzenia i publikacji linku na adviseyou.pl | Administrator danych |
 | Wymuszenie weryfikacji dwuetapowej | weryfikacja jest wdrożona i dobrowolna; zalecane włączenie co najmniej dla Administratora i Partnera, a potem decyzja o wymuszeniu | Administrator |
 | Poczta transakcyjna w produkcji | nieskonfigurowana: nie działa logowanie linkiem, powiadomienia zostają w aplikacji, link do hasła Administrator przekazuje sam | operacje |
 | CSP bez `'unsafe-inline'` | wymaga nonce w middleware | rozwój |
