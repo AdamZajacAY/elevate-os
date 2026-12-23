@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { Card, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { readError } from "@/components/crm/Dialog";
-import { formatDate } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
+import { commentsWord } from "@/lib/discussion";
 
 type Comment = {
   id: string;
@@ -17,21 +18,25 @@ type Comment = {
 
 type Member = { id: string; fullName: string };
 
+/** Zadanie albo projekt, do ktorego nalezy watek. */
+export type DiscussionRef = { taskId: string } | { projectId: string };
+
 /**
- * Komentarze z @wzmiankami (spec 03). Wzmianka jest zapisywana jako id uzytkownika,
- * nie jako tekst — zmiana nazwiska nie zrywa powiazania. W trescci zostaje
- * "@Imie Nazwisko", a lista id idzie osobnym polem.
+ * Komentarze z @wzmiankami (spec 03) — przy zadaniu i przy projekcie. Wzmianka jest
+ * zapisywana jako id uzytkownika, nie jako tekst — zmiana nazwiska nie zrywa
+ * powiazania. W tresci zostaje "@Imie Nazwisko", a lista id idzie osobnym polem.
+ * Lista "@ Wspomnij" to osoby, ktore widza zadanie albo projekt.
  */
-export function TaskComments({
-  taskId,
+export function CommentThread({
+  target,
   comments,
-  teamMembers,
+  mentionable,
   currentUserId,
   isAdmin,
 }: {
-  taskId: string;
+  target: DiscussionRef;
   comments: Comment[];
-  teamMembers: Member[];
+  mentionable: Member[];
   currentUserId: string;
   isAdmin: boolean;
 }) {
@@ -42,6 +47,9 @@ export function TaskComments({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const onProject = "projectId" in target;
+  // Siebie nie ma sensu wspominac; na liscie do podswietlen zostaje kazdy.
+  const pickable = mentionable.filter((m) => m.id !== currentUserId);
 
   function addMention(member: Member) {
     if (!mentioned.some((m) => m.id === member.id)) {
@@ -56,9 +64,9 @@ export function TaskComments({
     setMentioned((prev) => prev.filter((m) => m.id !== id));
   }
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (body.trim() === "") return;
+  async function submit(e?: React.FormEvent) {
+    e?.preventDefault();
+    if (body.trim() === "" || pending) return;
     setPending(true);
     setError(null);
 
@@ -70,7 +78,7 @@ export function TaskComments({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        taskId,
+        ...target,
         body: body.trim(),
         mentions: stillMentioned.map((m) => m.id),
       }),
@@ -88,8 +96,10 @@ export function TaskComments({
     router.refresh();
   }
 
-  async function remove(id: string) {
-    const res = await fetch(`/api/comments/${id}`, { method: "DELETE" });
+  async function remove(comment: Comment) {
+    if (!window.confirm("Usunąć ten komentarz?")) return;
+    setError(null);
+    const res = await fetch(`/api/comments/${comment.id}`, { method: "DELETE" });
     if (!res.ok) {
       setError(await readError(res, "Nie udało się usunąć komentarza."));
       return;
@@ -99,7 +109,7 @@ export function TaskComments({
 
   /** Podswietlenie wzmianek w wyswietlanej tresci. */
   function renderBody(text: string) {
-    const names = teamMembers.map((m) => m.fullName).sort((a, b) => b.length - a.length);
+    const names = mentionable.map((m) => m.fullName).sort((a, b) => b.length - a.length);
     if (names.length === 0) return text;
     const pattern = new RegExp(`@(${names.map(escapeRegExp).join("|")})`, "g");
     const parts = text.split(pattern);
@@ -119,12 +129,15 @@ export function TaskComments({
     <Card>
       <CardHeader
         title="Komentarze"
-        subtitle={`${comments.length} ${comments.length === 1 ? "wpis" : "wpisów"} — użyj @, żeby kogoś powiadomić`}
+        subtitle={`${comments.length} ${commentsWord(comments.length)} — użyj @, żeby kogoś powiadomić`}
       />
 
       <div className="p-3">
         {comments.length === 0 ? (
-          <EmptyState title="Brak komentarzy" hint="Zacznij rozmowę o tym zadaniu." />
+          <EmptyState
+            title="Brak komentarzy"
+            hint={onProject ? "Zacznij rozmowę o tym projekcie." : "Zacznij rozmowę o tym zadaniu."}
+          />
         ) : (
           <ul className="space-y-2">
             {comments.map((c) => (
@@ -133,11 +146,13 @@ export function TaskComments({
                   <span className="text-[13px] font-semibold text-ink">{c.authorName}</span>
                   <div className="flex items-center gap-2.5">
                     <span className="font-mono text-[10.5px] text-muted">
-                      {formatDate(c.createdAt)}
+                      {formatDateTime(c.createdAt)}
                     </span>
                     {(isAdmin || c.authorId === currentUserId) && (
                       <button
-                        onClick={() => remove(c.id)}
+                        type="button"
+                        onClick={() => remove(c)}
+                        aria-label={`Usuń komentarz: ${c.authorName}, ${formatDateTime(c.createdAt)}`}
                         className="text-[11px] text-muted hover:text-crit"
                       >
                         usuń
@@ -145,7 +160,7 @@ export function TaskComments({
                     )}
                   </div>
                 </div>
-                <p className="mt-1 whitespace-pre-wrap text-[13px] text-ink-soft">
+                <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-ink-soft">
                   {renderBody(c.body)}
                 </p>
               </li>
@@ -159,7 +174,12 @@ export function TaskComments({
           ref={textareaRef}
           value={body}
           onChange={(e) => setBody(e.target.value)}
+          // Ctrl/Cmd+Enter wysyla — jak w wiekszosci komunikatorow.
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void submit();
+          }}
           rows={3}
+          aria-label="Nowy komentarz"
           placeholder="Napisz komentarz…"
           className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-[13.5px] text-ink outline-none focus:border-accent"
         />
@@ -184,7 +204,7 @@ export function TaskComments({
         )}
 
         {error && (
-          <p className="mt-2 rounded-lg border border-crit bg-crit-soft px-3 py-2 text-[12.5px] text-crit">
+          <p role="alert" className="mt-2 rounded-lg border border-crit bg-crit-soft px-3 py-2 text-[12.5px] text-crit">
             {error}
           </p>
         )}
@@ -198,17 +218,20 @@ export function TaskComments({
             {pending ? "Wysyłanie…" : "Dodaj komentarz"}
           </button>
 
-          <button
-            type="button"
-            onClick={() => setPickerOpen((v) => !v)}
-            className="rounded-lg border border-border px-3 py-2 text-[13.5px] font-semibold text-ink-soft hover:bg-surface-2"
-          >
-            @ Wspomnij
-          </button>
+          {pickable.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setPickerOpen((v) => !v)}
+              aria-expanded={pickerOpen}
+              className="rounded-lg border border-border px-3 py-2 text-[13.5px] font-semibold text-ink-soft hover:bg-surface-2"
+            >
+              @ Wspomnij
+            </button>
+          )}
 
           {pickerOpen && (
             <div className="absolute bottom-full left-0 z-10 mb-2 max-h-[220px] w-[240px] overflow-y-auto rounded-xl border border-border bg-surface p-1.5 shadow-card">
-              {teamMembers.map((m) => (
+              {pickable.map((m) => (
                 <button
                   key={m.id}
                   type="button"

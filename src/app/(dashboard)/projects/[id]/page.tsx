@@ -12,6 +12,9 @@ import { Milestones } from "@/components/projects/Milestones";
 import { Risks } from "@/components/projects/Risks";
 import { ProjectStages } from "@/components/projects/ProjectStages";
 import { ProjectTaskActions } from "@/components/tasks/ProjectTaskActions";
+import { CommentThread } from "@/components/discussion/CommentThread";
+import { NotesPanel } from "@/components/discussion/NotesPanel";
+import { NOTE_ORDER, NOTE_SELECT, mentionCandidates } from "@/server/services/discussion";
 import { ProjectTeam } from "@/components/projects/ProjectTeam";
 import { MeetingNotes } from "@/components/projects/MeetingNotes";
 import { StatusReports } from "@/components/projects/StatusReports";
@@ -87,18 +90,25 @@ export default async function ProjectDetailPage({
         include: { author: { select: { fullName: true } } },
         orderBy: { reportDate: "desc" },
       },
+      notes: { select: NOTE_SELECT, orderBy: NOTE_ORDER },
+      comments: {
+        include: { author: { select: { id: true, fullName: true } } },
+        orderBy: { createdAt: "asc" },
+      },
     },
   });
 
   if (!project) notFound();
 
-  const [teamMembers, allClients] = await Promise.all([
+  const [teamMembers, allClients, mentionable] = await Promise.all([
     prisma.user.findMany({
       where: { isActive: true },
       select: { id: true, fullName: true },
       orderBy: { fullName: "asc" },
     }),
     prisma.client.findMany({ select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    // Wspomniec mozna tylko kogos, kto projekt widzi — inaczej powiadomienie prowadzi w 404.
+    mentionCandidates({ kind: "project", id: project.id, code: project.code, title: project.name }),
   ]);
 
   const mayEdit = canWriteProject(user.role, user.id, project);
@@ -314,13 +324,16 @@ export default async function ProjectDetailPage({
         </Card>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+      {/* `[&>*]:min-w-0` na siatkach tej strony: element siatki nie rosnie do szerokosci
+          najdluzszego wiersza — na telefonie listy rozpychaly cala karte w poziomie. */}
+      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
         <Card>
           <CardHeader
             title="Zadania"
             subtitle={`${project.tasks.length} pozycji`}
             action={
-              <div className="flex items-center gap-3">
+              // Trzy akcje nie mieszcza sie obok tytulu na telefonie — zawijaja sie zamiast rozpychac strone.
+              <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
                 {project.status !== "CLOSED" && (
                   <ProjectTaskActions
                     project={{
@@ -373,7 +386,9 @@ export default async function ProjectDetailPage({
                     >
                       {task.title}
                     </Link>
-                    <span className="shrink-0 text-[11.5px] text-muted">
+                    {/* Na telefonie bez nazwiska — tytul i termin sa wazniejsze, a wszystko w jednym
+                        wierszu sie nie miesci. */}
+                    <span className="hidden shrink-0 text-[11.5px] text-muted sm:inline">
                       {task.assignee?.fullName ?? task.expert?.fullName ?? "nieprzypisane"}
                     </span>
                     <Pill tone={priorityTone(task.priority)}>
@@ -403,6 +418,36 @@ export default async function ProjectDetailPage({
         />
       </div>
 
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
+        <NotesPanel
+          target={{ projectId: project.id }}
+          currentUserId={user.id}
+          isAdmin={user.role === "ADMIN"}
+          notes={project.notes.map((n) => ({
+            ...n,
+            createdAt: n.createdAt.toISOString(),
+            editedAt: n.editedAt?.toISOString() ?? null,
+          }))}
+        />
+
+        {/* Kotwica dla powiadomien o wzmiance: /projects/[id]#komentarze */}
+        <section id="komentarze" className="scroll-mt-6">
+          <CommentThread
+            target={{ projectId: project.id }}
+            currentUserId={user.id}
+            isAdmin={user.role === "ADMIN"}
+            mentionable={mentionable}
+            comments={project.comments.map((c) => ({
+              id: c.id,
+              body: c.body,
+              authorId: c.author.id,
+              authorName: c.author.fullName,
+              createdAt: c.createdAt.toISOString(),
+            }))}
+          />
+        </section>
+      </div>
+
       <ProjectTeam
         projectId={project.id}
         canEdit={mayEdit}
@@ -421,7 +466,7 @@ export default async function ProjectDetailPage({
         }))}
       />
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
         <Milestones
           projectId={project.id}
           canEdit={mayEdit}
@@ -455,7 +500,7 @@ export default async function ProjectDetailPage({
         />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 lg:grid-cols-2 [&>*]:min-w-0">
         <MeetingNotes
           projectId={project.id}
           teamMembers={teamMembers}

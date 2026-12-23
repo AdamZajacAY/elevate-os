@@ -72,6 +72,7 @@ async function dumpAllTables() {
     meetingNotes: prisma.meetingNote.findMany(),
     meetingNoteItems: prisma.meetingNoteItem.findMany(),
     comments: prisma.comment.findMany(),
+    notes: prisma.note.findMany(),
     notifications: prisma.notification.findMany(),
     configLabels: prisma.configLabel.findMany(),
     improvements: prisma.improvement.findMany(),
@@ -84,7 +85,7 @@ async function dumpAllTables() {
     keyResultCheckIns: prisma.keyResultCheckIn.findMany(),
     auditLog: prisma.auditLog.findMany(),
   };
-  // Po kolei, nie Promise.all — 33 rownolegle zapytania zajmowalyby cala pule polaczen
+  // Po kolei, nie Promise.all — 34 rownolegle zapytania zajmowalyby cala pule polaczen
   // darmowej bazy, a kopia dzienna leci w tle obok zwyklego ruchu.
   const tables: Record<string, unknown[]> = {};
   for (const [name, query] of Object.entries(queries)) tables[name] = await query;

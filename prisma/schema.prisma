@@ -65,6 +65,8 @@ model User {
   timeLogs           TimeLog[]
   riskOwnerships     Risk[]              @relation("RiskOwner")
   comments           Comment[]
+  notes              Note[]              @relation("NoteAuthor")
+  editedNotes        Note[]              @relation("NoteEditor")
   notifications      Notification[]
   meetingNotes       MeetingNote[]
   statusReports      StatusReport[]
@@ -320,7 +322,7 @@ model Project {
   /// Projekt zalozony automatycznie przy zamknieciu szansy na Zakup — dostal to,
   /// co niesie pipeline i karta klienta, a reszta (terminy, budzet, zespol)
   /// czeka na opiekuna. Gasi go opiekun przyciskiem "Uzupełnione" na karcie projektu.
-  needsSetup  Boolean   @default(false)
+  needsSetup Boolean @default(false)
 
   // ── pola finansowe — redagowane (null) dla rol bez uprawnienia (spec 04/06) ──
   budget        Float?
@@ -354,6 +356,8 @@ model Project {
   milestones    Milestone[]
   statusReports StatusReport[]
   meetingNotes  MeetingNote[]
+  comments      Comment[]
+  notes         Note[]
   experts       ProjectExpert[]
   timeLogs      TimeLog[]
 
@@ -469,6 +473,7 @@ model Task {
   updatedAt       DateTime        @updatedAt
 
   comments         Comment[]
+  notes            Note[]
   timeLogs         TimeLog[]
   meetingNoteItems MeetingNoteItem[]
   collaborators    TaskCollaborator[]
@@ -605,7 +610,7 @@ model ProjectChecklistItem {
 
 /// Biblioteka podwykonawcow — niezalezna od projektow (spec 03).
 model ExternalExpert {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   fullName     String
   specialty    String
   company      String?
@@ -614,18 +619,18 @@ model ExternalExpert {
   /// Pole finansowe — redagowane wg roli
   hourlyRate   Float?
   /// DOSTEPNY | OGRANICZONA | NIEDOSTEPNY
-  availability String   @default("DOSTEPNY")
+  availability String    @default("DOSTEPNY")
   rating       Int?
   notes        String?
-  isActive     Boolean  @default(true)
+  isActive     Boolean   @default(true)
   /// Znacznik anonimizacji (RODO art. 17) — ekspert to osoba fizyczna, czesto
   /// jednoosobowa dzialalnosc. Przypisania do projektow zostaja dla rozliczen.
   anonymizedAt DateTime?
   /// Opcjonalne konto w systemie — ekspert widzi wtedy wylacznie swoje zadania
-  userId       String?  @unique
-  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  userId       String?   @unique
+  user         User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   assignments ProjectExpert[]
   tasks       Task[]
@@ -753,8 +758,12 @@ model MeetingNoteItem {
 
 model Comment {
   id        String   @id @default(cuid())
-  taskId    String
-  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  /// Komentarz nalezy do zadania albo do projektu — dokladnie jedno
+  /// (CHECK "komentarze_zadanie_albo_projekt" w migracji 13).
+  taskId    String?
+  task      Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  projectId String?
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
   authorId  String
   author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
   body      String
@@ -764,7 +773,38 @@ model Comment {
   updatedAt DateTime @updatedAt
 
   @@index([taskId, createdAt])
+  @@index([projectId, createdAt])
   @@map("komentarze")
+}
+
+/// Notatka zespolu przy zadaniu albo projekcie: ustalenia i kontekst, ktory ma zostac
+/// (komentarze to rozmowa). Widzi ja kazdy, kto widzi zadanie lub projekt; zmienia,
+/// przypina i usuwa autor albo Administrator.
+model Note {
+  id         String    @id @default(cuid())
+  /// Zadanie albo projekt — dokladnie jedno (CHECK "notatki_zadanie_albo_projekt").
+  taskId     String?
+  task       Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  projectId  String?
+  project    Project?  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  title      String?
+  body       String
+  /// Przypieta notatka stoi na gorze listy.
+  isPinned   Boolean   @default(false)
+  /// Autor zostaje pusty po usunieciu konta — notatka jest wiedza zespolu, nie osoby.
+  authorId   String?
+  author     User?     @relation("NoteAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  /// Ostatnia zmiana tytulu lub tresci i jej autor (Administrator moze poprawic cudza
+  /// notatke). Osobno od `updatedAt`, ktore rusza tez samo przypiecie.
+  editedAt   DateTime?
+  editedById String?
+  editedBy   User?     @relation("NoteEditor", fields: [editedById], references: [id], onDelete: SetNull)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([taskId])
+  @@index([projectId])
+  @@map("notatki")
 }
 
 model Notification {

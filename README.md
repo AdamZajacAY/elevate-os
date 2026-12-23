@@ -381,6 +381,25 @@ pierwszego terminu, w czasie polskim — call o 10:00 zostaje o 10:00 po zmianie
   `POST /api/checklist`, `PATCH`/`DELETE /api/checklist/[id]`; każda zmiana trafia do dziennika
   audytu z wartościami przed i po. Pozycje z szablonu typu usługi można edytować tak samo.
 
+### Komentarze i notatki przy zadaniach i projektach — poza specyfikacją v1.0 (grudzień 2026)
+- **Komentarze** to rozmowa z @wzmiankami. Do tej pory były tylko na stronie zadania, teraz
+  także na karcie projektu (sekcja „Komentarze”, kotwica `#komentarze`). Lista „@ Wspomnij”
+  pokazuje tylko osoby, które widzą zadanie albo projekt, a serwer pomija wzmianki o innych —
+  powiadomienie nie niesie fragmentu rozmowy komuś spoza projektu. Komentarz usuwa autor albo
+  Administrator.
+- **Notatki** to ustalenia i kontekst, który ma zostać: opcjonalny tytuł, treść do 20 000 znaków
+  z klikalnymi linkami, przypinanie na górze, długie notatki zwinięte. Dodaje je każdy, kto widzi
+  zadanie albo projekt; zmienia, przypina i usuwa autor albo Administrator. Zmiana tytułu lub
+  treści pokazuje „edytowano” z datą (i nazwiskiem, gdy edytował ktoś inny niż autor); samo
+  przypięcie się nie liczy.
+- **Dane:** tabela `notatki` (model `Note`) i kolumna `projectId` w `komentarze` (migracja 13).
+  Wpis należy do zadania albo do projektu — pilnuje tego `CHECK` w bazie. Trasy: `GET/POST
+  /api/comments` (`taskId` albo `projectId`), `POST /api/team-notes`, `PATCH`/`DELETE /api/team-notes/[id]`.
+  Dziennik audytu zapisuje tytuł notatki i zmienione pola, bez treści.
+- **RODO:** notatki autora są w eksporcie danych użytkownika, notatki przy zadaniach
+  sprzedażowych — w eksporcie klienta; anonimizacja klienta czyści je jak komentarze.
+  Kopie dzienne obejmują tabelę `notatki`.
+
 ### Dashboard finansowy (spec 04) — Faza 3
 [`src/server/services/finance.ts`](src/server/services/finance.ts):
 - **Rentowność** per projekt i per klient: wartość umowy vs. koszt pracy (godziny × stawka

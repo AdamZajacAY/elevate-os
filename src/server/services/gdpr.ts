@@ -72,6 +72,7 @@ export async function exportUserData(userId: string) {
     timeLogs,
     comments,
     notes,
+    teamNotes,
     improvements,
     notifications,
     ownedProjects,
@@ -102,6 +103,16 @@ export async function exportUserData(userId: string) {
       prisma.meetingNote.findMany({
         where: { authorId: userId },
         select: { title: true, meetingDate: true, content: true, attendees: true },
+      }),
+      prisma.note.findMany({
+        where: { authorId: userId },
+        select: {
+          title: true,
+          body: true,
+          createdAt: true,
+          task: { select: { code: true } },
+          project: { select: { code: true } },
+        },
       }),
       prisma.improvement.findMany({
         where: { authorId: userId },
@@ -180,6 +191,7 @@ export async function exportUserData(userId: string) {
     wpisyCzasu: timeLogs,
     komentarze: comments,
     notatkiZeSpotkan: notes,
+    notatkiZadanIProjektow: teamNotes,
     zgloszeniaUsprawnien: improvements,
     powiadomienia: notifications,
     celeOkr: objectives,
@@ -247,6 +259,7 @@ export async function exportClientData(clientId: string) {
           contact: { select: { fullName: true } },
           createdAt: true,
           comments: { select: { body: true, createdAt: true } },
+          notes: { select: { title: true, body: true, createdAt: true } },
         },
       },
     },
@@ -405,6 +418,10 @@ export async function anonymizeClient(clientId: string): Promise<{ contacts: num
       where: { task: { clientId } },
       data: { body: "[treść usunięta — anonimizacja klienta]", mentions: null },
     });
+    await tx.note.updateMany({
+      where: { task: { clientId } },
+      data: { title: null, body: "[treść usunięta — anonimizacja klienta]" },
+    });
 
     // Szanse sprzedazowe: notatki, uzasadnienie decyzji i powod przegranej to zwykle
     // opis rozmow z konkretnymi osobami. Tytul, etap i wartosc zostaja dla statystyk.
@@ -414,10 +431,11 @@ export async function anonymizeClient(clientId: string): Promise<{ contacts: num
     });
 
     // Dziennik audytu: zmiany klienta, kontaktow, szans, notatek i zadan niosly ich tresc.
-    const [opportunities, notes, tasks] = await Promise.all([
+    const [opportunities, notes, tasks, taskNotes] = await Promise.all([
       tx.opportunity.findMany({ where: { clientId }, select: { id: true } }),
       tx.meetingNote.findMany({ where: { clientId }, select: { id: true } }),
       tx.task.findMany({ where: { clientId }, select: { id: true } }),
+      tx.note.findMany({ where: { task: { clientId } }, select: { id: true } }),
     ]);
     const ids = (rows: { id: string }[]) => rows.map((r) => r.id);
     let auditScrubbed = await scrubAuditMeta(tx, "client", [clientId]);
@@ -425,6 +443,7 @@ export async function anonymizeClient(clientId: string): Promise<{ contacts: num
     auditScrubbed += await scrubAuditMeta(tx, "opportunity", ids(opportunities));
     auditScrubbed += await scrubAuditMeta(tx, "meetingNote", ids(notes));
     auditScrubbed += await scrubAuditMeta(tx, "task", ids(tasks));
+    auditScrubbed += await scrubAuditMeta(tx, "note", ids(taskNotes));
 
     return { contacts: contacts.length, auditScrubbed };
   });

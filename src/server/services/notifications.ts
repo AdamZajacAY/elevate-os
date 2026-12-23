@@ -51,14 +51,16 @@ export async function notify(params: {
   return true;
 }
 
-/** Wzmianki w komentarzu — autor nie dostaje powiadomienia o wzmiance samego siebie. */
+/**
+ * Wzmianki w komentarzu do zadania albo projektu. Autor nie dostaje powiadomienia
+ * o wzmiance samego siebie; odbiorcow zaweza wczesniej `visibleMentions`.
+ */
 export async function notifyMentions(params: {
   mentionedIds: string[];
   authorId: string;
   authorName: string;
-  taskId: string;
-  taskCode: string;
-  taskTitle: string;
+  /** Kod i tytul zadania albo projektu oraz adres rozmowy. */
+  target: { code: string; title: string; link: string };
   excerpt: string;
 }): Promise<number> {
   const targets = [...new Set(params.mentionedIds)].filter((id) => id !== params.authorId);
@@ -76,9 +78,9 @@ export async function notifyMentions(params: {
       data: {
         userId: user.id,
         kind: "WZMIANKA",
-        title: `${params.authorName} wspomniał(a) Cię przy ${params.taskCode}`,
-        body: `${params.taskTitle} — „${params.excerpt}”`,
-        link: `/tasks/${params.taskId}`,
+        title: `${params.authorName} wspomniał(a) Cię przy ${params.target.code}`,
+        body: `${params.target.title} — „${params.excerpt}”`,
+        link: params.target.link,
       },
     });
     created += 1;

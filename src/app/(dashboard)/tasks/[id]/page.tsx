@@ -6,7 +6,9 @@ import { canRead, taskScopeWhere } from "@/lib/rbac";
 import { canViewClient, taskPermissions } from "@/server/access";
 import { Card, CardHeader, StatTile } from "@/components/ui/Card";
 import { Pill, priorityTone } from "@/components/ui/Pill";
-import { TaskComments } from "@/components/tasks/TaskComments";
+import { CommentThread } from "@/components/discussion/CommentThread";
+import { NotesPanel } from "@/components/discussion/NotesPanel";
+import { NOTE_ORDER, NOTE_SELECT, mentionCandidates } from "@/server/services/discussion";
 import { TimeLogger } from "@/components/tasks/TimeLogger";
 import { EditTaskButton } from "@/components/tasks/EditTaskButton";
 import { TaskCollaborators } from "@/components/tasks/TaskCollaborators";
@@ -16,6 +18,7 @@ import { TASK_STATUS_LABEL, PRIORITY_LABEL, PHASE_LABEL, labelOf } from "@/lib/d
 import { formatDate, formatHours, formatTime, daysUntil, dayKey } from "@/lib/format";
 import { formatWhen, isOverdue, isScheduledKind, taskKindLabel } from "@/lib/tasks";
 import { describeRecurrence, ruleFromRow } from "@/lib/recurrence";
+import { notesWord } from "@/lib/discussion";
 
 /** Link do spotkania online pokazujemy jako link; adres albo numer — jako tekst. */
 function isUrl(value: string): boolean {
@@ -68,6 +71,7 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
         include: { author: { select: { id: true, fullName: true } } },
         orderBy: { createdAt: "asc" },
       },
+      notes: { select: NOTE_SELECT, orderBy: NOTE_ORDER },
       timeLogs: {
         include: { user: { select: { fullName: true } } },
         orderBy: { workDate: "desc" },
@@ -82,11 +86,15 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
   const canOpenClient =
     canRead(user.role, "crm") && !!task.clientId && (await canViewClient(user.id, user.role, task.clientId));
 
-  const teamMembers = await prisma.user.findMany({
-    where: { isActive: true },
-    select: { id: true, fullName: true },
-    orderBy: { fullName: "asc" },
-  });
+  const [teamMembers, mentionable] = await Promise.all([
+    prisma.user.findMany({
+      where: { isActive: true },
+      select: { id: true, fullName: true },
+      orderBy: { fullName: "asc" },
+    }),
+    // Wspomniec mozna tylko kogos, kto zadanie widzi — inaczej powiadomienie prowadzi w 404.
+    mentionCandidates({ kind: "task", id: task.id, code: task.code, title: task.title }),
+  ]);
   const statusLabel = labelOf(TASK_STATUS_LABEL, task.status);
 
   const days = daysUntil(task.dueDate);
@@ -298,7 +306,11 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
             tone={task.estimatedHours && task.actualHours > task.estimatedHours ? "warn" : "ink"}
           />
         )}
-        <StatTile label="Komentarze" value={String(task.comments.length)} />
+        <StatTile
+          label="Komentarze"
+          value={String(task.comments.length)}
+          hint={task.notes.length > 0 ? `+ ${task.notes.length} ${notesWord(task.notes.length)}` : undefined}
+        />
       </div>
 
       {(scheduled || task.location || task.contact) && (
@@ -377,19 +389,32 @@ export default async function TaskDetailPage({ params }: { params: Promise<{ id:
       )}
 
       <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <TaskComments
-          taskId={task.id}
-          currentUserId={user.id}
-          isAdmin={user.role === "ADMIN"}
-          teamMembers={teamMembers}
-          comments={task.comments.map((c) => ({
-            id: c.id,
-            body: c.body,
-            authorId: c.author.id,
-            authorName: c.author.fullName,
-            createdAt: c.createdAt.toISOString(),
-          }))}
-        />
+        <div className="space-y-5">
+          <NotesPanel
+            target={{ taskId: task.id }}
+            currentUserId={user.id}
+            isAdmin={user.role === "ADMIN"}
+            notes={task.notes.map((n) => ({
+              ...n,
+              createdAt: n.createdAt.toISOString(),
+              editedAt: n.editedAt?.toISOString() ?? null,
+            }))}
+          />
+
+          <CommentThread
+            target={{ taskId: task.id }}
+            currentUserId={user.id}
+            isAdmin={user.role === "ADMIN"}
+            mentionable={mentionable}
+            comments={task.comments.map((c) => ({
+              id: c.id,
+              body: c.body,
+              authorId: c.author.id,
+              authorName: c.author.fullName,
+              createdAt: c.createdAt.toISOString(),
+            }))}
+          />
+        </div>
 
         <div className="space-y-5">
           <TaskCollaborators

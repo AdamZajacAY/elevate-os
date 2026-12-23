@@ -597,11 +597,45 @@ export const preferencesSchema = nonEmptyPatch(
 //  KOMENTARZE
 // ═══════════════════════════════════════════════════════════════════════════
 
-export const commentCreateSchema = z.object({
-  taskId: z.string().min(1),
-  body: z.string().trim().min(1).max(4000),
-  mentions: z.array(z.string()).max(50).default([]),
-});
+/** Komentarz i notatka naleza do zadania albo do projektu — dokladnie jednego. */
+const target = {
+  taskId: z.string().min(1).optional(),
+  projectId: z.string().min(1).optional(),
+};
+const oneTarget = (d: { taskId?: string; projectId?: string }) => !!d.taskId !== !!d.projectId;
+const oneTargetError = { message: "Wpis należy do zadania albo do projektu", path: ["taskId"] };
+
+export const commentCreateSchema = z
+  .object({
+    ...target,
+    body: z.string().trim().min(1, "Komentarz jest pusty").max(4000),
+    mentions: z.array(z.string()).max(50).default([]),
+  })
+  .refine(oneTarget, oneTargetError);
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  NOTATKI (zadania i projekty)
+// ═══════════════════════════════════════════════════════════════════════════
+
+const noteFields = {
+  /** Tytul opcjonalny — pusty napis zapisuje sie jako null. */
+  title: z
+    .union([z.string().trim().max(160, "Tytuł notatki ma najwyżej 160 znaków"), z.null()])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === null || v === "" ? null : v)),
+  body: z
+    .string()
+    .trim()
+    .min(1, "Notatka jest pusta")
+    .max(20000, "Notatka ma najwyżej 20 000 znaków"),
+  isPinned: z.boolean(),
+};
+
+export const noteCreateSchema = z
+  .object({ ...target, ...noteFields, isPinned: noteFields.isPinned.default(false) })
+  .refine(oneTarget, oneTargetError);
+
+export const noteUpdateSchema = nonEmptyPatch(z.object(noteFields).partial());
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  EKSPERCI ZEWNETRZNI
